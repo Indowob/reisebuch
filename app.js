@@ -1,0 +1,1021 @@
+"use strict";
+/* Reise-App: zeigt entschlüsselte Inhalte an. Dieser Code ist öffentlich und enthält keine Reisedaten. */
+let I = null;                       // Inhalte
+const $ = s => document.querySelector(s);
+const h = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const TAG = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+const TAGL = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+const MON = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+const MIN = 60000, STD = 3600000, TAGMS = 86400000;
+
+/* Zeiten: alles als "naive" Ortszeit in UTC-Millisekunden */
+const zeitMs = s => { const [d, u = "00:00"] = s.split(" "); const [y, m, t] = d.split("-").map(Number); const [a, b] = u.split(":").map(Number); return Date.UTC(y, m - 1, t, a, b); };
+const uhr = ms => new Date(ms).toISOString().slice(11, 16);
+const datum = ms => new Date(ms).toISOString().slice(0, 10);
+const kurzDatum = d => { const x = new Date(zeitMs(d)); return `${TAG[x.getUTCDay()]} ${x.getUTCDate()}.${x.getUTCMonth() + 1}.`; };
+const langDatum = d => { const x = new Date(zeitMs(d)); return `${TAGL[x.getUTCDay()]}, ${x.getUTCDate()}. ${MON[x.getUTCMonth()]}`; };
+function jetzt() {
+  const t = new URLSearchParams(location.search).get("zeit");
+  if (t) return zeitMs(t.replace("T", " "));
+  const zone = Date.now() < Date.parse(I.meta.zone_ab) || Date.now() > Date.parse(I.meta.zone_bis) ? I.meta.zone_vor : I.meta.zone;     // bis zum Hinflug und ab dem Rückflug zählt die Uhr zu Hause
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).map(x => [x.type, x.value]));
+  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute);
+}
+
+const speicher = {
+  lies(k) { try { return JSON.parse(localStorage.getItem("rb:" + k)); } catch { return null; } },
+  setz(k, v) { try { localStorage.setItem("rb:" + k, JSON.stringify(v)); } catch { /* privat */ } },
+};
+
+const ortVon = id => I.orte.find(o => o.id === id);
+const nummer = id => I.orte.findIndex(o => o.id === id) + 1;   // Farbe je Ort nach Reihenfolge
+const farbe = id => `--b:var(--o-${nummer(id)})`;
+const karteLink = q => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}${I.karten?.[q] ? "&query_place_id=" + I.karten[q] : ""}`;
+const extern = u => /^https?:/.test(u);
+/* Tickets sind Dokumente, keine Links: Blatt-Zeichen und kleines PDF-Etikett */
+const BLATT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2.750h8L18.500 7.250V21.250H6zM13.750 3v4.500h4.500M9 12.500h6.500M9 16.500h6.500"/></svg>';
+const verweis = (text, ziel, klasse = "") => ziel.startsWith("#/ticket/") ? `<a class="ticket" href="${h(ziel)}">${BLATT}<span>${h(text)}</span><small>PDF</small></a>` : `<a${klasse ? ` class="${klasse}"` : ""} href="${h(ziel)}"${extern(ziel) ? ' target="_blank" rel="noopener noreferrer"' : ""}>${h(text)}</a>`;
+const kLink = q => q ? verweis("Karte", karteLink(q)) : "";
+const ruf = n => n ? `<a href="tel:${h(n)}">Anrufen</a>` : "";
+const HALT = { fest: "gebucht", vorab: "vorher buchen", vortag: "vor Ort am Vortag kaufen", online: "online buchen", vorort: "vor Ort klären", angefragt: "angefragt", option: "wenn ihr mögt" };
+
+/* ---------- Gezeiten ---------- */
+function pegel(liste, t) {                      // Kosinus zwischen Hoch- und Niedrigwasser
+  let a, b;
+  for (let i = 0; i < liste.length; i++) { if (liste[i].t <= t) a = liste[i]; else { b = liste[i]; break; } }
+  const HALB = 6.21 * STD;
+  if (!a) a = { t: b.t - HALB, h: (liste.find(x => x.typ !== b.typ) || b).h };
+  if (!b) b = { t: a.t + HALB, h: ([...liste].reverse().find(x => x.typ !== a.typ) || a).h };
+  const u = Math.min(1, Math.max(0, (t - a.t) / (b.t - a.t)));
+  return a.h + (b.h - a.h) * (1 - Math.cos(Math.PI * u)) / 2;
+}
+const gez = ort => (I.gezeiten[ort] || []).map(([z, m, typ]) => ({ t: zeitMs(z), h: m, typ }));
+const hoehe = m => 200 - (m + .5) / 3.65 * 166;     // Meter -> Bildhöhe, unten bleibt Platz für die Ebbe-Zeiten
+const m1 = x => x.toFixed(1).replace(".", ",");
+
+function gezeitenBild(tag) {
+  const liste = gez(tag.ort); if (!liste.length) return "";
+  const start = zeitMs(tag.d), ende = start + TAGMS, W = 720, H = 236, U = 200;
+  const x = t => (t - start) / TAGMS * W, y = hoehe;
+  const [auf, unter] = I.sonne[tag.d].map(z => zeitMs(tag.d + " " + z));
+  let p = ""; for (let i = 0; i <= 144; i++) { const t = start + i * 10 * MIN; p += `${i ? "L" : "M"}${x(t).toFixed(1)} ${y(pegel(liste, t)).toFixed(1)}`; }
+  const heute = liste.filter(e => e.t >= start && e.t < ende);
+  const marken = heute.map(e => {
+    const X = x(e.t), Y = y(e.h), hoch = e.typ === "H", anker = X < 44 ? "start" : X > W - 44 ? "end" : "middle";
+    return `<circle cx="${X}" cy="${Y}" r="5" fill="var(--auf-panel)" stroke="var(--panel)" stroke-width="2"/>
+      <text x="${anker === "start" ? Math.max(X - 6, 0) : anker === "end" ? Math.min(X + 6, W) : X}" y="${hoch ? Y - 14 : Y + 30}" text-anchor="${anker}" fill="var(--auf-panel)" font-size="23" font-weight="700" font-family="var(--schmal)">${uhr(e.t)}</text>`;
+  }).join("");
+  const n = jetzt(), live = n >= start && n < ende;
+  const naechste = liste.find(e => e.t > n);
+  const satz = heute.length ? heute.map(e => `<b>${e.typ === "H" ? "Flut" : "Ebbe"} ${uhr(e.t)}</b>`).join(", ") : "";
+  const lage = live && naechste ? `Jetzt ${m1(pegel(liste, n))} Meter, das Wasser ${naechste.typ === "H" ? "steigt" : "fällt"} bis ${uhr(naechste.t)}. ` : "";
+  const hub = Math.max(...heute.map(e => e.h)) - Math.min(...heute.map(e => e.h));
+  const art = hub > 1.9 ? "Großer Unterschied, bei Ebbe liegt der Strand weit frei." : hub < 1.2 ? "Kleiner Unterschied zwischen Ebbe und Flut." : "";
+  return `<figure class="flut"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Wasserstand am ${h(langDatum(tag.d))}" data-tag="${tag.d}">
+    <rect x="${x(auf)}" y="0" width="${x(unter) - x(auf)}" height="${U}" fill="var(--panel2)"/>
+    <path d="${p}L${W} ${U}L0 ${U}Z" fill="var(--wasser)" opacity=".5"/><path d="${p}" fill="none" stroke="var(--wasser)" stroke-width="3"/>
+    ${[6, 12, 18].map(s => `<text x="${s / 24 * W}" y="${H - 8}" text-anchor="middle" fill="var(--auf-panel2)" font-size="20">${s} Uhr</text>`).join("")}
+    ${live ? `<line x1="${x(n)}" x2="${x(n)}" y1="0" y2="${U}" stroke="var(--auf-panel)" stroke-width="2"/><circle cx="${x(n)}" cy="${y(pegel(liste, n))}" r="8" fill="var(--auf-panel)"/>` : ""}
+    ${marken}<g class="zeiger" visibility="hidden"><line y1="0" y2="${U}" stroke="var(--auf-panel)" stroke-width="2" stroke-dasharray="4 4"/><circle r="7" fill="var(--auf-panel)"/></g></svg>
+    <figcaption>${lage}${satz}. Sonne ${uhr(auf)} bis ${uhr(unter)}. <span class="ablesen">${art}</span></figcaption></figure>`;
+}
+function gezeitenZeiger() {
+  const s = $(".flut svg"); if (!s) return;
+  const tag = I.tage.find(t => t.d === s.dataset.tag), liste = gez(tag.ort), g = s.querySelector(".zeiger"), aus = s.parentElement.querySelector(".ablesen"), alt = aus.textContent;
+  const zeig = e => {
+    const r = s.getBoundingClientRect(), a = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), t = zeitMs(tag.d) + a * TAGMS, m = pegel(liste, t);
+    g.setAttribute("visibility", "visible"); g.querySelector("line").setAttribute("x1", a * 720); g.querySelector("line").setAttribute("x2", a * 720);
+    g.querySelector("circle").setAttribute("cx", a * 720); g.querySelector("circle").setAttribute("cy", hoehe(m));
+    aus.innerHTML = `Um ${uhr(t)}: <b>${m1(m)} Meter</b>`;
+  };
+  s.addEventListener("pointerdown", zeig); s.addEventListener("pointermove", zeig);
+  s.addEventListener("pointerleave", () => { g.setAttribute("visibility", "hidden"); aus.textContent = alt; });
+}
+
+/* ---------- Bausteine ---------- */
+const baender = () => `<div class="baender" aria-hidden="true">${I.orte.map(o => `<i style="${farbe(o.id)};flex:${o.naechte}"></i>`).join("")}</div>`;
+const kopf = (titel, text = "", mehr = "", zurueck = null) => `<header class="kopf"><div class="breite">${zurueck ? `<a class="zurueck" href="${zurueck[1]}">‹ ${h(zurueck[0])}</a>` : ""}<h1>${h(titel)}</h1>${text ? `<p>${h(text)}</p>` : ""}${mehr}</div></header>`;
+/* Gemeinsamer Stand: je Eintrag [an, Zeitpunkt], bei eigenen Punkten dazu {t: Text, l: Liste} oder {w: 1} für gelöscht. Vorgegebene Punkte stehen nur dann hier, wenn sie abgehakt, geändert (t) oder gelöscht (w) sind.
+   Der jüngere Stand gewinnt, auf jedem Gerät gleich. Das gilt für alle Listen: Aufgaben, Packliste und Tauchen. */
+const GETEILT = "aufgaben", TEXTMAX = 160;
+const geteilt = () => {
+  const alt = speicher.lies(GETEILT) || {}, st = speicher.lies("geteilt") || {};
+  for (const [id, an] of Object.entries(alt)) if (!st[id] && an) st[id] = [1, 1];   // Haken aus der Zeit vor dem Abgleich
+  return st;
+};
+const setzGeteilt = (id, wert) => { const st = geteilt(); if (st[id]?.[1] >= wert[1]) wert[1] = st[id][1] + 1; st[id] = wert; speicher.setz("geteilt", st); abgleichBald(); };
+const hakenStand = () => Object.fromEntries(Object.entries(geteilt()).map(([id, [an]]) => [id, !!an]));
+const eigene = liste => Object.entries(geteilt()).filter(([, e]) => e[2] && !e[2].w && e[2].l === liste).sort(([a], [b]) => a < b ? -1 : 1).map(([id, e]) => [id, String(e[2].t).slice(0, TEXTMAX)]);
+const LISTEN = {};                                                                  // sichtbare Listen, damit der Abgleich sie nachzeichnen kann
+let bearbeitet = "", offen = "";                                                    // Liste und Punkt, die gerade geändert werden
+const geloescht = id => !!geteilt()[id]?.[2]?.w;
+const vorgaben = l => { const st = geteilt(); return l.filter(([id]) => !st[id]?.[2]?.w).map(([id, t, ...mehr]) => [id, String(st[id]?.[2]?.t || t).slice(0, TEXTMAX), ...mehr]); };
+function hakenInnen(schluessel) {
+  const { eintraege, liste } = LISTEN[schluessel], st = hakenStand(), text = (t, klein) => `<span>${h(t)}${klein ? `<small>${h(klein)}</small>` : ""}</span>`;
+  const zeile = ([id, t, klein], art) => bearbeitet !== schluessel
+    ? `<li><label><input type="checkbox" data-haken data-id="${h(id)}"${st[id] ? " checked" : ""}>${text(t, klein)}</label></li>`
+    : offen === id ? `<li><form class="neu aendern" data-id="${h(id)}"><input type="text" maxlength="${TEXTMAX}" value="${h(t)}" aria-label="Punkt ändern" enterkeyhint="done" autocomplete="off"><button class="knopf">Sichern</button></form></li>`
+    : `<li><button type="button" class="punkt" data-aendern="${h(id)}" aria-label="${h(t)} ändern">${text(t, klein)}</button><button type="button" class="weg" data-${art}="${h(id)}" aria-label="${h(t)} löschen">×</button></li>`;
+  return vorgaben(eintraege).map(e => zeile(e, "raushaken")).join("") + (liste ? eigene(liste).map(e => zeile(e, "weg")).join("") : "");
+}
+/* Unter jeder Liste: „Bearbeiten“ macht die Texte antippbar und zeigt die Kreuze zum Löschen, „Fertig“ beendet das */
+function listenTun(schluessel) {
+  const { eintraege, liste } = LISTEN[schluessel], weg = eintraege.filter(([id]) => geloescht(id)), n = weg.length, voll = vorgaben(eintraege).length + eigene(liste).length;
+  if (bearbeitet === schluessel) return `<span class="hilfe">Text antippen, um ihn zu ändern.</span><button type="button" class="link" data-bearbeiten="">Fertig</button>${n ? `<details class="weggelegt"><summary>${n === 1 ? "Ein gelöschter Punkt" : `${n} gelöschte Punkte`}</summary><ul>${weg.map(([id, t]) => `<li><span>${h(geteilt()[id][2].t || t)}</span><button type="button" class="link" data-zurueckhaken="${h(id)}" aria-label="${h(t)} zurückholen">Zurückholen</button></li>`).join("")}</ul></details>` : ""}`;
+  return voll || n ? `<button type="button" class="link" data-bearbeiten="${h(schluessel)}">Bearbeiten</button>` : "";
+}
+const listenName = (eintraege, liste) => `${liste}|${eintraege[0]?.[0] ?? ""}`;
+const haken = (eintraege, liste = "") => {
+  const s = listenName(eintraege, liste); LISTEN[s] = { eintraege, liste };
+  return `<ul class="haken" data-schluessel="${h(s)}">${hakenInnen(s)}</ul>${liste ? `<div class="listen-tun"><button type="button" class="link neu" data-neu="${h(liste)}">Punkt hinzufügen</button><span data-tun="${h(s)}">${listenTun(s)}</span></div>` : ""}`;
+};
+const zahlText = s => { const { eintraege, liste } = LISTEN[s], st = hakenStand(), l = [...vorgaben(eintraege), ...(liste ? eigene(liste) : [])], n = l.filter(e => st[e[0]]).length; return !l.length ? "noch leer" : n === l.length ? "fertig" : `${n} von ${l.length}`; };
+const hakenBlock = (titel, eintraege, liste = "", hinweis = "") => { const innen = haken(eintraege, liste), s = listenName(eintraege, liste); return `<details class="planb" data-auf="${h(titel)}"><summary><span><small data-zahl="${h(s)}">${zahlText(s)}</small>${h(titel)}</span></summary><div class="innen">${hinweis ? `<p class="leise klein">${h(hinweis)}</p>` : ""}${innen}</div></details>`; };
+const packStand = () => { const st = hakenStand(), l = [...I.packliste.flatMap(([id, , p]) => [...vorgaben(p), ...eigene("packen-" + id)]), ...eigene("packen")], n = l.filter(e => st[e[0]]).length; return n === l.length ? "Alles eingepackt." : `${n} von ${l.length} eingepackt.`; };
+const offeneAufgaben = () => { const st = hakenStand(), n = [...vorgaben(I.aufgaben), ...eigene(GETEILT)].filter(a => !st[a[0]]).length; return !n ? "Alles erledigt." : n === 1 ? "Eine Sache ist vor dem Abflug noch zu erledigen." : `${n} Dinge sind vor dem Abflug noch zu erledigen.`; };
+const ABGLEICH = { wartet: "Gilt für beide Handys.", ok: "Gilt für beide Handys. Abgeglichen.", netz: "Gilt für beide Handys. Gerade kein Netz, wird nachgeholt.", fehler: "Der Abgleich klappt gerade nicht. Änderungen bleiben vorerst auf diesem Gerät." };
+let abgleichStand = "wartet";
+const punkteListe = (l, id = "") => `<ul class="hinweise" style="${farbe(id)}">${l.map(x => `<li>${h(x)}</li>`).join("")}</ul>`;
+const nr = t => t.replace(/[^\d+]/g, "");
+
+/* Tickets liegen verschlüsselt neben der App und gehen deshalb auch ohne Internet auf */
+const ticketKnopf = b => I.tickets?.namen[b.ticket] ? verweis(b.art === "Boot" || b.art === "Event" ? "Ticket" : "Buchung", "#/ticket/" + b.ticket) : "";
+const ticketListe = () => !I.tickets ? "" : `<details class="planb" data-name="tickets"><summary>Alle Tickets und Nachweise (${I.tickets.folge.length})</summary><div class="innen"><ul class="ticketliste">${I.tickets.folge.map(t => `<li>${verweis(I.tickets.namen[t], "#/ticket/" + t)}</li>`).join("")}</ul></div></details>`;
+let ticketDatei = null;
+const seiteTicket = id => {
+  const n = I.tickets?.namen[id];
+  return `${kopf(n || "Ticket", n ? "Geht auch ohne Internet. Mit zwei Fingern vergrößern." : "Dieses Ticket ist hier nicht hinterlegt.", "", ["Buchungen", "#/buchungen"])}<main class="breite">${n ? `<div id="ticket" data-id="${h(id)}"><p class="leise" role="status">Einen Moment …</p></div><p class="ticketfuss"><button type="button" class="knopf" data-teilen hidden>PDF sichern oder teilen</button></p>` : ""}</main>`;
+};
+async function ticketZeigen() {
+  const T = $("#ticket"); ticketDatei = null; if (!T) return;
+  const id = T.dataset.id, name = I.tickets.namen[id];
+  try {
+    const r = await fetch(id + ".bin"); if (!r.ok) throw new Error("fehlt");
+    const roh = new Uint8Array(await r.arrayBuffer()), d = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: roh.slice(0, 12) }, await ablageSchluessel(I.tickets), roh.slice(12))));
+    if (!T.isConnected) return;
+    T.innerHTML = d.seiten.map((s, i) => `<img class="ticketseite" alt="${h(name)}, Seite ${i + 1} von ${d.seiten.length}" src="data:image/jpeg;base64,${s}">`).join("");
+    ticketDatei = new File([b64(d.pdf)], name.replace(/[^\wäöüÄÖÜß -]/g, "") + ".pdf", { type: "application/pdf" }); $("[data-teilen]").hidden = false;
+  } catch { if (T.isConnected) T.innerHTML = '<p role="alert">Das Ticket ließ sich nicht laden. Bitte einmal mit Internet öffnen, danach geht es auch ohne.</p>'; }
+}
+async function ticketTeilen() {
+  if (!ticketDatei) return;
+  if (navigator.canShare?.({ files: [ticketDatei] })) return navigator.share({ files: [ticketDatei] }).catch(() => { });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(ticketDatei); a.download = ticketDatei.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+function buchungKarte(b) {
+  const st = { gebucht: "gebucht", offen: "noch nicht gebucht", angefragt: "angefragt, wartet auf Antwort" }[b.status];
+  return `<article class="karte"><h3><span class="band" style="${farbe(b.ort)}"></span>${h(b.titel)}</h3>
+    <p class="klein"><span class="marke ${b.status === "gebucht" ? "fest" : "offen"}">${st}</span>${b.nr ? ` <span class="leise tab">${h(b.nr)}</span>` : ""}</p>
+    <dl><dt>Wann</dt><dd>${h(b.zeit)}</dd>${b.details.map(([a, c]) => `<dt>${h(a)}</dt><dd>${a === "WhatsApp" ? `<a href="https://wa.me/${nr(c).slice(1)}">${h(c)}</a>` : a === "E-Mail" ? `<a href="mailto:${h(c)}">${h(c)}</a>` : h(c)}</dd>`).join("")}</dl>
+    <p class="fuss">${ticketKnopf(b)}${ruf(b.tel)}${kLink(b.karte)}${b.link ? verweis(b.link[0], b.link[1]) : ""}</p></article>`;
+}
+const ST = { offen: ["noch nicht gebucht", "offen"], vorort: ["vor Ort", ""], vortag: ["vor Ort am Vortag kaufen", ""], online: ["online buchen", "offen"], gebucht: ["gebucht", "fest"] };
+const wahlVon = f => f.optionen.find(x => x.empf);
+const dauerText = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? " " + String(m % 60).padStart(2, "0") : ""}`;
+/* Vergleich je Fahrt: Abfahrt am Hotel, Dauer und Preis von Hotel zu Hotel, Unterschied zu unserer Wahl */
+const preisVon = o => h(o.gesamt ? "etwa " + o.gesamt : o.preis);
+const fahrtVergleich = f => { const o = wahlVon(f); return !o.tuer ? "" : `<table class="vergleich"><tr><th>Verbindung</th><th>Hotel ab</th><th>Dauer</th><th>Preis</th></tr>${f.optionen.map(x => { const d = x.tuer - o.tuer; return `<tr${x === o ? ' class="fav"' : ""}><td>${x === o ? "★ " : ""}${h(x.name)}</td><td>${h(x.ab || "frei")}</td><td>${dauerText(x.tuer)}${x === o ? "" : `<small>${d ? `${dauerText(Math.abs(d))} ${d < 0 ? "kürzer" : "länger"}` : "gleich lang"}</small>`}</td><td>${h(x.gesamt)}</td></tr>`; }).join("")}</table><p class="klein leise">Von Hotel zu Hotel mit Zubringer und Warten, geschätzt. Preise für zwei.</p>`; };
+const fahrtKarte = f => { const o = wahlVon(f), [t, k] = ST[f.status]; return `<article class="karte"><h3>${h(f.von)} nach ${h(f.nach)}</h3><p>${h(o.name)}, ${h(o.zeit)}. ${o.tuer ? `Von Hotel zu Hotel etwa ${dauerText(o.tuer)}` : `Dauer ${h(o.dauer)}`}, ${preisVon(o)} für zwei. <span class="marke ${k}">${t}</span></p><p class="fuss">${verweis("Alle Möglichkeiten", "#/fahrten/" + f.id)}</p></article>`; };
+/* Eine Fahrt = eine Zeile mit unserer Wahl. Alles Weitere erst beim Antippen. */
+function fahrtReihe(f) {
+  const o = wahlVon(f), [t, k] = ST[f.status], andere = f.optionen.filter(x => x !== o), daten = x => `<p class="klein leise"><span class="tab">${h(x.zeit)}</span>, reine Fahrzeit ${h(x.dauer)}</p>${x.text ? `<p>${h(x.text)}</p>` : ""}${x.link ? `<p class="fuss">${verweis("Zeiten und Preise ansehen", x.link)}</p>` : ""}`;
+  return `<details class="reihe fahrt" id="${f.id}"><summary><span class="tab leise wann">${kurzDatum(f.d)}</span><span class="mitte"><b>${h(f.von)} → ${h(f.nach)}</b><small>${h(o.name)}, ${h(o.zeit)}</small><small><span class="preis">${preisVon(o)}</span> · ${o.tuer ? dauerText(o.tuer) : h(o.dauer)}</small><small><span class="marke ${k}">${t}</span></small></span></summary><div class="innen">
+    ${fahrtVergleich(f)}<h4>★ Unsere Wahl: ${h(o.name)}</h4>${daten(o)}<p>${h(f.fazit)}</p>
+    ${f.kauf ? `<h4>Ticket</h4><p>${h(f.kauf)}</p>` : ""}${f.danach ? `<h4>Danach</h4><p>${h(f.danach)}</p>` : ""}<h4>Wenn etwas ausfällt</h4><p>${h(f.planb)}</p>
+    ${andere.length ? `<details class="reihe rest"><summary><span class="mitte"><small>${andere.length === 1 ? "Eine andere Möglichkeit" : `${andere.length} andere Möglichkeiten`}</small></span></summary><div class="innen">${andere.map(x => `<div class="option"><div class="oben"><h3>${h(x.name)}</h3><span class="preis">${h(x.preis)}</span></div>${daten(x)}</div>`).join("")}</div></details>` : ""}</div></details>`;
+}
+
+/* ---------- Seiten ---------- */
+/* Unterwegs: eigene Punkte von der Startliste und von vergangenen Tagen, die noch keinen Haken haben */
+function nochOffen(d) {
+  const st = hakenStand(), l = [GETEILT, ...I.tage.map(t => "tag:" + t.d).filter(t => t < "tag:" + d)].flatMap(eigene).filter(([id]) => !st[id]);
+  return l.length ? `<h2>Noch offen</h2><div class="karte">${haken(l)}</div>` : "";
+}
+const tagLeiste = (d, heute) => `<nav class="tage" aria-label="Tage"><a href="#/heute/vorher"${d === "vorher" ? ' aria-current="page"' : ""}>Vorher<b aria-hidden="true">✓</b></a>${I.tage.map(t => { const x = new Date(zeitMs(t.d)); return `<a href="#/heute/${t.d}" style="${farbe(t.ort)}"${t.d === d ? ' aria-current="date"' : ""}${t.d === heute ? ' class="heute"' : ""}>${TAG[x.getUTCDay()]}<b>${x.getUTCDate()}</b></a>`; }).join("")}</nav>`;
+/* Vor der Abreise: alles zum Erledigen und Packen an einer Stelle */
+function seiteVorher() {
+  const heute = datum(jetzt()), tage = Math.round((zeitMs(I.tage[0].d) - zeitMs(heute)) / TAGMS);
+  return `<header class="kopf"><div class="breite" style="padding-bottom:10px"><p style="margin:0 0 4px">Vor dem Abflug</p><h1>${tage > 1 ? `Noch ${tage} Tage` : tage === 1 ? "Morgen geht es los" : "Vorher"}</h1><p>Erledigen und packen, alles an einer Stelle.</p></div></header>${tagLeiste("vorher", heute)}
+  <main class="breite">
+    <h2>Erledigen</h2><div class="karte"><p id="offen">${offeneAufgaben()}</p>${haken(I.aufgaben.map(([id, t, f, , w]) => [id, t, `${f}, ${w}`]), GETEILT)}${I.abgleich ? `<p class="leise abgleich" id="abgleich" role="status">${ABGLEICH[abgleichStand]}</p>` : ""}</div>
+    <h2>Packen</h2><p class="leise">Eine Liste für euch beide: Hakt erst ab, wenn es für beide im Gepäck ist. <span id="gepackt">${packStand()}</span></p>
+    ${I.packliste.map(([id, t, l, x]) => hakenBlock(t, l, "packen-" + id, x)).join("")}${hakenBlock("Eigene Sachen", [], "packen")}
+    <h2>Fürs Tauchen</h2>${hakenBlock("Vor dem Kurs", I.tauchen.checkliste, "tauchen")}
+    <p class="fuss" style="margin-top:14px">${verweis("Zum Reisetag, " + kurzDatum(I.tage[0].d), "#/heute/" + I.tage[0].d)}</p></main>`;
+}
+/* Welcher Programmpunkt läuft gerade? -1 = keiner */
+function laufend(tag, n) {
+  let aktiv = -1; if (tag.d !== datum(n)) return aktiv;
+  tag.programm.forEach((p, i) => { const z = p.z.replace(/^ca\. |^bis /, ""); if (/^\d\d:\d\d$/.test(z) && zeitMs(tag.d + " " + z) <= n) aktiv = i; });
+  return aktiv;
+}
+function seiteHeute(arg) {
+  const n = jetzt(), heute = datum(n), erster = I.tage[0].d, letzter = I.tage.at(-1).d, vorher = heute < erster;
+  if (arg === "vorher" || (vorher && !I.tage.some(t => t.d === arg))) return seiteVorher();
+  const d = arg && I.tage.some(t => t.d === arg) ? arg : heute > letzter ? letzter : heute;
+  const tag = I.tage.find(t => t.d === d), ort = ortVon(tag.ort), aktiv = laufend(tag, n), leiste = tagLeiste(d, heute);
+  const kopfzeile = `${langDatum(d)}${ort ? ", " + ort.name : ""}`;
+  const hotel = I.buchungen.find(b => b.art === "Hotel" && b.ort === tag.ort), fahrt = I.fahrten.find(f => f.d === d) || (d === heute || vorher ? I.fahrten.find(f => f.d > d) : null);
+  return `<header class="kopf"><div class="breite" style="padding-bottom:10px"><p style="margin:0 0 4px">${h(kopfzeile)}</p><h1>${h(tag.titel)}</h1><p>${h(tag.kurz)}</p>${gezeitenBild(tag)}</div></header>${leiste}
+  <main class="breite">
+    ${!vorher && d === heute ? nochOffen(d) : ""}
+    <h2>${d === heute ? "Heute" : "Ablauf"}</h2>
+    <ol class="ablauf">${tag.programm.map((p, i) => `<li${i === aktiv ? ' class="jetzt"' : ""}><time>${h(p.z)}</time><div><h3>${h(p.t)}</h3>${p.x ? `<p>${h(p.x)}</p>` : ""}${p.a || p.k || p.l ? `<div class="fuss">${p.a ? `<span class="marke m-${p.a}">${HALT[p.a]}</span>` : ""}${kLink(p.k)}${p.l ? verweis(p.l[0], p.l[1]) : ""}</div>` : ""}</div></li>`).join("")}</ol>
+    ${tag.planb ? `<details class="planb" style="${farbe(tag.ort)}"><summary><span><small>Plan B, ${h(tag.planb.wert)}</small>${h(tag.planb.titel)}</span></summary><div class="innen"><p>${h(tag.planb.text)}</p><ol class="hinweise">${tag.planb.punkte.map(([a, b, k]) => `<li><b>${h(a)}</b>, ${h(b)} ${kLink(k)}</li>`).join("")}</ol></div></details>` : ""}
+    ${tag.wetter ? `<p class="leise wetter">${h(tag.wetter)}</p>` : ""}
+    <h2>Daran denken</h2><div class="karte">${tag.beachten.length ? punkteListe(tag.beachten, tag.ort) : ""}${haken([], "tag:" + d)}</div>
+    ${I.familie ? familieBlock(d) : ""}
+    ${hotel ? `<h2>Unterkunft</h2>${buchungKarte(hotel)}` : ""}
+    ${fahrt ? `<h2>${fahrt.d === d ? "Fahrt" : `Nächste Fahrt, ${h(kurzDatum(fahrt.d))}`}</h2>${fahrtKarte(fahrt)}` : ""}
+    ${ort ? `<p class="fuss">${ortTage(ort).includes(d) ? verweis("Was an diesem Tag noch geht", `#/orte/${ort.id}/${d}`) : ""}${verweis("Alle Tipps für " + ort.name, "#/orte/" + ort.id)}</p>` : ""}
+  </main>`;
+}
+
+function landkarte() {
+  const K = I.karte, [l0, l1, b0, b1] = K.rahmen, W = 760, f = W / (l1 - l0), c = 1 / Math.cos(7.85 * Math.PI / 180), H = (b1 - b0) * f * c;
+  const X = l => ((l - l0) * f).toFixed(1), Y = b => ((b1 - b) * f * c).toFixed(1);
+  const weich = p => p.map((a, i) => { const q = p[(i + 1) % p.length]; return `${i ? "Q" : "M" + X((a[0] + p.at(-1)[0]) / 2) + " " + Y((a[1] + p.at(-1)[1]) / 2) + "Q"}${X(a[0])} ${Y(a[1])} ${X((a[0] + q[0]) / 2)} ${Y((a[1] + q[1]) / 2)}`; }).join("") + "Z";
+  const kurve = p => { let s = `M${X(p[0][0])} ${Y(p[0][1])}`; for (let i = 0; i < p.length - 1; i++) { const a = p[i - 1] || p[i], b = p[i], q = p[i + 1], e = p[i + 2] || q; s += `C${X(b[0] + (q[0] - a[0]) / 6)} ${Y(b[1] + (q[1] - a[1]) / 6)} ${X(q[0] - (e[0] - b[0]) / 6)} ${Y(q[1] - (e[1] - b[1]) / 6)} ${X(q[0])} ${Y(q[1])}`; } return s; };
+  return `<svg class="landkarte" viewBox="0 0 ${W} ${H.toFixed(0)}" role="img" aria-label="Vereinfachte Karte der Route">
+    ${K.land.map(p => `<path d="${weich(p)}" fill="var(--land)"/>`).join("")}
+    ${K.beschriftung.map(([t, a, b]) => `<text x="${X(a)}" y="${Y(b)}" text-anchor="middle" font-size="21" fill="var(--auf-panel2)" style="font-weight:500">${h(t)}</text>`).join("")}
+    ${K.ziele.map(([t, a, b]) => `<circle cx="${X(a)}" cy="${Y(b)}" r="4" fill="var(--auf-panel2)"/><text x="${+X(a) + 10}" y="${+Y(b) + 7}" font-size="20" fill="var(--auf-panel2)" style="font-weight:500">${h(t)}</text>`).join("")}
+    ${K.route.map((p, i) => `<path d="${kurve(p)}" fill="none" stroke="var(--panel2)" stroke-width="9"/><path d="${kurve(p)}" fill="none" stroke="var(--o-${i + 2})" stroke-width="5" stroke-linecap="round"/>`).join("")}
+    ${I.orte.map((o, i) => { const L = K.schild[o.id]; return `<a href="#/orte/${o.id}"><circle cx="${X(o.lon)}" cy="${Y(o.lat)}" r="17" fill="var(--auf-panel)" stroke="var(--o-${i + 1})" stroke-width="6"/><text x="${X(o.lon)}" y="${+Y(o.lat) + 7}" text-anchor="middle" font-size="20" fill="#0b3b47">${i + 1}</text>
+      <text x="${+X(o.lon) + L[0]}" y="${+Y(o.lat) + L[1]}" text-anchor="${L[2]}" font-size="28" fill="var(--auf-panel)" stroke="var(--panel2)" stroke-width="6" paint-order="stroke">${h(o.name)}</text></a>`; }).join("")}</svg>`;
+}
+const spanne = o => `${kurzDatum(o.von)} bis ${kurzDatum(o.bis)}, ${o.naechte} ${o.naechte === 1 ? "Nacht" : "Nächte"}`;
+
+function seiteRoute() {
+  const zeile = t => `<li><a href="#/heute/${t.d}"><span class="mitte tagesreihe"><span class="leise tab">${kurzDatum(t.d)}</span><b>${h(t.titel)}</b></span></a></li>`;
+  const etappe = (o, i) => {
+    const hotel = I.buchungen.find(b => b.art === "Hotel" && b.ort === o.id), f = I.fahrten.find(f => f.d === o.bis);
+    return `<section class="etappe" style="${farbe(o.id)}"><h2><span class="band"></span>${h(o.name)}</h2><p class="leise"><span class="tab">${spanne(o)}</span>${hotel ? `, ${h(hotel.titel)}` : ""}</p>
+      <ul class="liste">${I.tage.filter(t => t.ort === o.id).map(zeile).join("")}</ul><p class="fuss">${verweis("Tipps für " + o.name, "#/orte/" + o.id)}${f ? verweis(`Weiter nach ${f.nach}`, "#/fahrten/" + f.id) : ""}</p></section>`;
+  };
+  return `${kopf("Überblick", "Wo seid ihr wann, und wo schlaft ihr?")}${baender()}<main class="breite">
+    <div style="height:18px"></div>${landkarte()}<p class="klein leise" style="margin-top:8px">Vereinfacht gezeichnet. Ein Tipp auf einen Ort öffnet die Tipps dazu.</p>
+    <section class="etappe" style="--b:var(--o-0)"><h2><span class="band"></span>Anreise</h2><ul class="liste">${I.tage.filter(t => !t.ort).map(zeile).join("")}</ul></section>${I.orte.map(etappe).join("")}</main>`;
+}
+const tippOrte = () => `<ul class="liste">${I.orte.map(o => { const top = stufen(o.empfehlungen).top.slice(0, 3); return `<li><a href="#/orte/${o.id}"><span class="band" style="${farbe(o.id)};margin:0;height:52px;width:8px"></span><span class="mitte"><b>${h(o.name)}</b><span class="leise tab">${spanne(o)}${I.tage.some(t => t.ort === o.id && t.d === datum(jetzt())) ? ', <span class="marke ja">hier seid ihr gerade</span>' : ""}</span><span class="leise"><span class="stern" aria-hidden="true">★</span> ${top.map(e => h(kurzName(e))).join(", ")}</span></span></a></li>`; }).join("")}</ul>`;
+const seiteOrte = () => `${kopf("Tipps", "Was lohnt sich wo? Ort antippen, das Beste steht immer oben.")}${baender()}<main class="breite"><div style="height:18px"></div>${tippOrte()}
+  <details class="planb" style="margin-top:26px"><summary>So sind die Tipps geordnet</summary><div class="innen"><p>Je Ort habe ich Videos, Blogs und Foren nebeneinandergelegt und gezählt, wer etwas empfiehlt und wer abrät.</p><dl><dt>★ Top</dt><dd>Mindestens drei Quellen raten dazu, und es steht in eurem Plan.</dd><dt>☆ Sehr gut</dt><dd>Ebenfalls mindestens drei Quellen, aber nicht im Plan. Gut zum Tauschen.</dd><dt>Weitere</dt><dd>Nur ein oder zwei Stimmen, oder nur über Google gefunden.</dd></dl><p class="klein leise" style="margin-top:12px">${h(I.meta.methode)}</p></div></details></main>`;
+
+const urteil = k => { const w = { ja: "Ja", opt: "Vielleicht", nein: "Auslassen" }[k.plan], m = t => `<span class="marke ${k.plan}">${t}</span>`; return k.urteil.startsWith(w) ? m(w) + h(k.urteil.slice(w.length)) : m(w + ".") + " " + h(k.urteil); };
+/* Rang: Empfehlungen minus doppelt gezählte Gegenstimmen, dazu die Google-Note (bei wenigen Bewertungen etwas weniger) */
+function wert(e) {
+  const [, n, z] = (e.google || "").match(/^([\d,]+) \(([\d.]+)\)/) || [], note = n ? +n.replace(",", ".") : 0;
+  const g = note >= 4.8 ? 4 : note >= 4.6 ? 3 : note >= 4.4 ? 2 : 0;
+  return (e.pro || 0) - 2 * (e.contra || 0) + (g && +z.replace(/\./g, "") < 300 ? g - 1 : g);
+}
+const ortTage = o => { const t = I.tage.filter(t => t.ort === o.id).map(t => t.d).filter(d => d !== I.tage.at(-1).d); if (o.empfehlungen.some(e => e.tage.includes(o.bis))) t.push(o.bis); return t.length > 1 ? t : []; };
+let wahl = { ort: "", kat: "alle", tag: "alle" };
+const saldo = e => (e.pro || 0) - (e.contra || 0), kurzName = e => e.name.split(/[,:]/)[0];
+/* Drei Stufen, nur nach Zahl der Stimmen. Innerhalb jeder Stufe steht das Beste oben. */
+function stufen(l) {
+  const g = l.filter(e => e.plan !== "nein").sort((a, b) => wert(b) - wert(a) || (a.min || 99) - (b.min || 99)), stark = g.filter(e => saldo(e) >= 3);
+  return { top: stark.filter(e => e.plan === "ja"), gut: stark.filter(e => e.plan !== "ja"), mehr: g.filter(e => saldo(e) < 3), aus: l.filter(e => e.plan === "nein") };
+}
+const KAT = { Strand: "Strand", Aussicht: "Aussicht", Essen: "Essen", Ausflug: "Ausflug", Abend: "Abend" };
+const stimmen = e => [e.pro ? `${e.pro === 1 ? "Eine Quelle empfiehlt" : `${e.pro} Quellen empfehlen`} es${e.contra ? `, ${e.contra === 1 ? "eine rät" : `${e.contra} raten`} ab` : ""}.` : e.contra ? `${e.contra === 1 ? "Eine Quelle rät" : `${e.contra} Quellen raten`} ab.` : e.google ? "Nur über Google gefunden." : "", e.google ? `Google ${h(e.google)}.` : ""].filter(Boolean).join(" ");
+const tippReihe = (e, zeichen = "") => `<details class="reihe"><summary><span class="zeichen" aria-hidden="true">${zeichen}</span><span class="mitte"><b>${h(e.name)}</b><small>${[KAT[e.kat], e.min ? `${e.min} min` : "", e.plan === "ja" ? `<span class="marke ja">im Plan${e.wann && e.wann !== "täglich" ? ` ${h(e.wann)}` : ""}</span>` : h(e.wann)].filter(Boolean).join(" · ")}</small></span></summary><div class="innen"><p>${h(e.text)}</p>${e.vorbehalt ? `<p class="leise">${h(e.vorbehalt)}</p>` : ""}<p class="klein leise">${stimmen(e)}</p>${e.karte ? `<p class="fuss">${kLink(e.karte)}</p>` : ""}</div></details>`;
+const ZEIGEN = 6;                                                                   // mehr als sechs auf einmal erschlägt
+const gekuerzt = (l, zeichen) => l.slice(0, ZEIGEN).map(e => tippReihe(e, zeichen)).join("") + (l.length > ZEIGEN ? `<details class="reihe rest"><summary><span class="zeichen"></span><span class="mitte"><small>${l.length - ZEIGEN === 1 ? "Eine weitere zeigen" : `${l.length - ZEIGEN} weitere zeigen`}</small></span></summary><div class="innen">${l.slice(ZEIGEN).map(e => tippReihe(e, zeichen)).join("")}</div></details>` : "");
+/* Roller mieten und Sport: je Ort die beste Wahl zuerst, danach Alternativen */
+const VORORT = [["Roller", "roller", "Roller mieten"], ["Sport", "sport", "Sport und Fitness"]];
+const vorOrtKarte = l => `<div class="option"><div class="oben"><h3>${h(l.name)}</h3><span class="preis">${h(l.preis)}</span></div>${l.empf ? '<p><span class="marke ja">Empfehlung</span></p>' : ""}<p class="klein leise">${h(l.weg)}. Google ${h(l.note)}</p><p>${h(l.text)}</p><p class="fuss">${kLink(l.karte)}${l.wa ? verweis("WhatsApp", "https://wa.me/" + nr(l.tel).slice(1)) : ruf(l.tel)}${l.link ? verweis("Website", l.link) : ""}</p></div>`;
+const vorOrt = v => `<p>${h(v.text)}</p>${v.laeden.map(vorOrtKarte).join("")}${v.meiden ? `<p class="leise meiden"><b>Lieber meiden.</b> ${h(v.meiden)}</p>` : ""}`;
+function tippListe(o) {
+  const nur = VORORT.find(([k]) => k === wahl.kat); if (nur && o.vorort?.[nur[1]]) return `<section class="stufe"><h2>${nur[2]}</h2>${nur[1] === "roller" ? I.buchungen.filter(b => b.art === "Roller" && b.ort === o.id).map(buchungKarte).join("") : ""}${vorOrt(o.vorort[nur[1]])}</section>`;
+  const { kat, tag } = wahl, T = tag !== "alle" ? I.tage.find(t => t.d === tag) : null;
+  const passt = e => !T || e.tage.includes(tag) || (!e.tage.length && (!o.kurz[tag] || /Abend|Essen/.test(e.kat) || (e.min && e.min <= 15)));
+  const alle = o.empfehlungen.filter(e => kat === "alle" || e.kat === kat), { top, gut, mehr } = stufen(alle.filter(passt)), aus = stufen(alle).aus, weg = alle.filter(e => e.plan !== "nein" && !passt(e)).length;
+  const block = (titel, unter, l, zeichen) => l.length ? `<section class="stufe"><h2>${titel}</h2><p class="leise">${unter}</p>${gekuerzt(l, zeichen)}</section>` : "";
+  return `${T ? `<p class="tagzeile leise">${h(o.kurz[tag] || T.kurz)} ${verweis("Tagesplan", "#/heute/" + tag)}</p>` : ""}
+    ${block("Top-Empfehlungen", "Von mindestens drei Quellen empfohlen und in eurem Plan.", top, "★")}
+    ${block("Auch sehr gut", "Genauso oft empfohlen, aber nicht im Plan. Gut zum Tauschen.", gut, "☆")}
+    ${!top.length && !gut.length ? `<p class="leise" style="margin-top:22px">Hier gibt es keine Tipps mit mindestens drei Stimmen.</p>` : ""}
+    ${mehr.length ? `<details class="planb"><summary><span><small>Nur ein oder zwei Stimmen, oder über Google gefunden</small>Weitere Ideen (${mehr.length})</span></summary><div class="innen">${mehr.map(e => tippReihe(e)).join("")}</div></details>` : ""}
+    ${aus.length ? `<details class="planb"><summary><span><small>Lohnt sich für euch eher nicht</small>Lieber auslassen (${aus.length})</span></summary><div class="innen">${aus.map(e => tippReihe(e)).join("")}</div></details>` : ""}
+    ${weg ? `<p class="leise klein" style="margin-top:14px">${weg === 1 ? "Ein weiterer Tipp passt" : `${weg} weitere Tipps passen`} besser an einem anderen Tag.</p>` : ""}
+    ${kat === "alle" && o.vorort ? `<h2>Roller und Sport</h2>${VORORT.filter(([, k]) => o.vorort[k]).map(([, k, t]) => `<details class="planb"><summary><span><small>${h(o.vorort[k].kurz)}</small>${t}</span></summary><div class="innen">${vorOrt(o.vorort[k])}</div></details>`).join("")}` : ""}`;
+}
+function seiteOrt(id, tag) {
+  const o = ortVon(id); if (!o) return seiteOrte();
+  const tage = ortTage(o), heute = datum(jetzt());
+  if (wahl.ort !== id) wahl = { ort: id, kat: "alle", tag: tage.includes(heute) ? heute : "alle" };
+  if (tag && tage.includes(tag)) wahl.tag = tag;
+  const direkt = VORORT.find(([, k]) => k === tag); if (direkt && o.vorort?.[tag]) wahl.kat = direkt[0];
+  const i = I.orte.indexOf(o), vor = I.orte[i + 1], kat = [["alle", "Alles"], ["Strand", "Strände"], ["Essen", "Essen"], ["Aussicht", "Aussicht"], ["Ausflug", "Ausflüge"], ["Abend", "Abend"], ["Roller", "Roller"], ["Sport", "Sport"]].filter(([k]) => k === "alle" || o.vorort?.[k.toLowerCase()] || o.empfehlungen.some(e => e.kat === k && e.plan !== "nein")), tauchen = I.tauchen.orte.find(x => x.ort === id);
+  const mehr = (titel, innen) => `<details><summary>${titel}</summary><div class="innen">${innen}</div></details>`;
+  return `${kopf(o.name, `${spanne(o)}. ${o.satz}`, "", ["Tipps", "#/orte"])}<div class="baender" aria-hidden="true"><i style="${farbe(id)};flex:1"></i></div>
+  <main class="breite" style="${farbe(id)}"><div id="umkreis" style="height:16px"></div>
+    <div class="filter" role="group" aria-label="Art">${kat.map(([k, t]) => `<button type="button" data-filter="${k}" aria-pressed="${k === wahl.kat}">${t}</button>`).join("")}</div>
+    ${tage.length ? `<label class="tagwahl">Zeigen für <select id="tagwahl">${["alle", ...tage].map(t => `<option value="${t}"${t === wahl.tag ? " selected" : ""}>${t === "alle" ? "alle Tage" : `${h(kurzDatum(t))} ${h(I.tage.find(x => x.d === t).titel)}`}</option>`).join("")}</select></label>` : ""}
+    <div id="tipps">${tippListe(o)}</div>
+    <h2>Nachlesen</h2>
+    ${mehr("Über " + h(o.name), `${o.intro.map(p => `<p>${h(p)}</p>`).join("")}<p>${h(o.lage)}</p><p>${h(o.roller)}</p>${tauchen ? `<p class="fuss">${verweis(`Tauchen: ${tauchen.label}`, "#/tauchen/" + id)}</p>` : ""}`)}
+    ${o.klassiker.length ? mehr(`Klassiker im Für und Wider (${o.klassiker.length})`, o.klassiker.map(k => `<article class="streit"><h3>${h(k.name)}</h3><dl><dt>Dafür</dt><dd>${h(k.dafuer)}</dd><dt>Dagegen</dt><dd>${h(k.dagegen)}</dd></dl><p class="urteil">${urteil(k)}</p></article>`).join("")) : ""}
+    ${mehr("Worauf ihr achten solltet", `<ul class="hinweise">${o.fallen.map(([a, b]) => `<li><b>${h(a)}.</b> ${h(b)}</li>`).join("")}</ul>`)}
+    ${mehr("Preise", `<table class="preise">${o.preise.map(([a, b, c]) => `<tr><td>${h(a)}</td><td>${h(b)}<small>${h(c)}</small></td></tr>`).join("")}</table>`)}
+    ${mehr(`Quellen (${o.quellen.length})`, `<p><b>Wo sie sich widersprechen</b></p>${punkteListe(o.widersprueche, id)}<ul class="quellen" style="margin-top:14px">${o.quellen.map(q => `<li>${verweis(q[1] + ": " + q[2], q[4])} <span class="leise">${h(q[0])}, ${h(q[3])}</span></li>`).join("")}</ul>`)}
+    ${vor ? `<p class="fuss" style="margin-top:14px">${verweis("Tipps für " + vor.name, "#/orte/" + vor.id)}</p>` : ""}</main>`;
+}
+const flugReihe = f => `<a class="reihe fahrt" href="#/heute/${f.d}"><span class="tab leise wann">${kurzDatum(f.d)}</span><span class="mitte"><b>${h(f.von)} → ${h(f.nach)}</b><small>${h(f.text)}</small><small><span class="marke fest">gebucht</span></small></span></a>`;
+const seiteFahrten = () => `${kopf("Fahrten", "Alle neun Wege der Reihe nach. Antippen zeigt Ticket, Alternativen und Plan B. Preis für euch beide und Dauer gelten von Hotel zu Hotel.")}<main class="breite"><div style="height:10px"></div>
+  ${flugReihe(I.fluege[0])}${I.fahrten.map(fahrtReihe).join("")}${flugReihe(I.fluege[1])}
+  <h2>Tickets kaufen</h2><div class="karte"><p>${h(I.fahrthinweis)}</p></div></main>`;
+
+function seiteTauchen() {
+  const T = I.tauchen, z = l => `<dl>${l.map(([a, b]) => `<dt>${h(a)}</dt><dd>${h(b)}</dd>`).join("")}</dl>`;
+  return `${kopf("Tauchen", T.satz, "", ["Mehr", "#/mehr"])}<main class="breite"><h2>Der Kurs</h2><div class="warnung"><p><b>${h(T.status.titel)}.</b> ${h(T.status.text)}</p></div><div class="karte">${z(T.kurs)}</div>
+    <p class="fuss">${verweis("Checkliste vor dem Kurs", "#/heute/vorher")}</p>
+    <h2>${h(T.dritter.titel)}</h2><div class="warnung"><p><b>${h(T.dritter.stand)}.</b> ${h(T.dritter.text)}</p></div>
+    <div class="karte">${T.dritter.schulen.map((s, i) => `<div class="option"${i ? "" : ' style="border:0;padding-top:0"'}><div class="oben"><h3>${h(s.name)}</h3><span class="preis">${h(s.preis)}</span></div>${s.empf ? '<p><span class="marke ja">Erste Wahl</span></p>' : ""}<p class="klein leise">${h(s.eck)}</p><p>${h(s.text)}</p><p class="klein leise">${h(s.storno)}</p><p class="fuss">${verweis("WhatsApp mit fertigem Text", `https://wa.me/${s.tel}?text=${encodeURIComponent(T.dritter.anfrage)}`)}${verweis("Website", s.link)}</p></div>`).join("")}<div class="option"><p class="leise">${h(T.dritter.hinweis)}</p></div></div>
+    ${T.dritter.details.map(([t, l]) => `<details class="planb"><summary><span>${h(t)}</span></summary><div class="innen">${punkteListe(l)}</div></details>`).join("")}
+    <h2>Tauchplätze je Ort</h2><p>${h(T.fazit)}</p>${T.orte.map(o => `<details class="planb" id="t-${o.ort}" style="${farbe(o.ort)}"${o.urteil === "nein" ? "" : " open"}><summary><span><small><span class="marke ${o.urteil}">${h(o.label)}</span></small>${h(ortVon(o.ort).name)}</span></summary><div class="innen"><p>${h(o.text)}</p>${o.plaetze.map(([n, e, d, w]) => `<div class="option"><div class="oben"><h3>${h(n)}</h3><span class="leise klein">${h(e)}</span></div><p class="klein leise">${h(d)}</p><p>${h(w)}</p></div>`).join("")}</div></details>`).join("")}
+    <h2>Reserve, falls es nicht klappt</h2><div class="karte">${T.reserve.map(([n, p, t], i) => `<div class="option"${i ? "" : ' style="border:0;padding-top:0"'}><div class="oben"><h3>${h(n)}</h3><span class="preis">${h(p)}</span></div><p>${h(t)}</p></div>`).join("")}</div>
+    <h2>Regeln</h2><div class="karte">${punkteListe(T.regeln)}</div><details><summary>Quellen (${T.quellen.length})</summary><div class="innen"><ul class="quellen">${T.quellen.map(([n, a, u]) => `<li>${verweis(n, u)} <span class="leise">${h(a)}</span></li>`).join("")}</ul></div></details></main>`;
+}
+const rechner = () => `<div class="karte"><div class="rechner"><label>Baht<input id="thb" inputmode="decimal" value="1000" autocomplete="off"></label><label>Euro<input id="eur" inputmode="decimal" value="${(1000 / I.meta.kurs).toFixed(2).replace(".", ",")}" autocomplete="off"></label></div><p class="klein leise" style="margin-top:10px">Gerechnet mit ${String(I.meta.kurs).replace(".", ",")} Baht je Euro.</p></div>`;
+const notfall = () => `<div class="karte"><dl>${I.notfall.map(([a, b, l, x]) => `<dt>${h(a)}</dt><dd>${l ? `<a href="${h(l)}"><b class="tab">${h(b)}</b></a>` : h(b)}${x ? `<br><span class="klein leise">${h(x)}</span>` : ""}</dd>`).join("")}</dl><p class="fuss" style="margin-top:6px">${verweis("Krankenhaus in der Nähe suchen", karteLink("hospital"))}</p></div>`;
+const seitePraktisch = () => `${kopf("Praktisch", "Geld, Netz, Roller, Regeln.", "", ["Mehr", "#/mehr"])}<main class="breite"><h2>Umrechnen</h2>${rechner()}<h2>Nachschlagen</h2>${I.praktisch.map(p => `<details id="${p.id}"><summary>${h(p.titel)}</summary><div class="innen">${punkteListe(p.punkte)}</div></details>`).join("")}<h2>Notfall</h2>${notfall()}</main>`;
+const seiteNotfall = () => `${kopf("Notfall", "Bei Verletzungen zuerst 1669, danach die Versicherung.", "", ["Mehr", "#/mehr"])}<main class="breite"><div style="height:18px"></div>${notfall()}
+  <h2>Eure Unterkünfte</h2><div class="karte"><dl>${I.buchungen.filter(b => b.art === "Hotel" && b.tel).map(b => `<dt>${h(ortVon(b.ort).name)}</dt><dd>${h(b.titel)}<br><a href="tel:${h(b.tel)}">${h(b.tel)}</a></dd>`).join("")}</dl></div></main>`;
+const seiteBuchungen = () => `${kopf("Buchungen", "Nummern, Zeiten und Tickets. PINs stehen absichtlich nicht hier, sondern nur in den Bestätigungsmails.", "", ["Mehr", "#/mehr"])}<main class="breite"><div style="height:18px"></div>${ticketListe()}${I.buchungen.map(buchungKarte).join("")}</main>`;
+/* ---------- Für die Familie ----------
+   Einträge im gemeinsamen Stand: v = e (Eintrag mit Uhrzeit z und Text t), f (Foto), p (geplanter Punkt p findet nicht statt).
+   Ein Foto merkt sich in p, zu welchem Punkt es gehört, und in b seine Beschriftung.
+   Ein Video ist ein Foto (sein Standbild) mit m = [Anzahl der Teile, Sekunden]. Die Teile liegen daneben als <id>.1.bin, <id>.2.bin …
+   Unsere App schickt daraus eine eigene, verschlüsselte Fassung an die Familien-App. Die liest nur. */
+const familienListe = (v, d) => Object.entries(geteilt()).filter(([, e]) => e[2]?.v === v && !e[2].w && (!d || e[2].d === d)).map(([id, e]) => ({ id, an: !!e[0], ...e[2] })).sort((a, b) => (a.d + (a.z || "") + a.id) < (b.d + (b.z || "") + b.id) ? -1 : 1);
+let warteschlange = [];                                                             // Fotos und Videos, die noch auf Netz warten
+const videoZeit = s => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, "0")}`, filmMarke = m => m ? ` data-film="${videoZeit(m[1])}"` : "";
+const istVideo = d => /^video\//.test(d.type) || /\.(mov|mp4|m4v)$/i.test(d.name);
+const medien = l => { const v = l.filter(x => x.m).length, f = l.length - v; return [f && (f === 1 ? "Ein Foto" : f + " Fotos"), v && (v === 1 ? (f ? "ein Video" : "Ein Video") : v + " Videos")].filter(Boolean).join(" und "); };
+const familieMin = z => { const m = /^(\d\d):(\d\d)$/.exec(z || ""); return m ? m[1] * 60 + +m[2] : -1; };
+/* Geplante und eigene Punkte in einer Liste, sortiert wie bei der Familie: ohne Uhrzeit ist es eine Nachricht und steht ganz oben */
+const familienPunkte = d => { const st = geteilt(); return [...(I.familie.plan[d] || []).map(p => ({ ...p, plan: true, raus: !!st["p" + p.id]?.[0] })), ...familienListe("e", d).map(e => ({ id: e.id, z: e.z, t: e.t, r: familieMin(e.z) }))].sort((a, b) => a.r - b.r); };
+function familieInnen(d) {
+  const l = familienPunkte(d), da = familienListe("f", d), f = [...da, ...warteschlange.filter(q => q.d === d && !da.some(x => x.id === q.id)).map(q => ({ ...q, laedt: true }))], drin = new Set(l.filter(p => !p.raus).map(p => p.id)), rest = f.filter(x => !drin.has(x.p)), w = warteschlange.filter(q => q.d === d);
+  const fotos = m => m.length ? `<div class="fotos">${m.map(x => `<span${x.laedt ? ' class="laedt"' : ""}><button type="button"${x.laedt ? " disabled" : ""}${filmMarke(x.m)} data-bild="${h(x.id)}" aria-label="${h(x.b || (x.m ? "Video" : "Foto"))}${x.laedt ? " wird hochgeladen" : ": zuordnen, beschriften oder löschen"}"><img data-foto="${h(x.id)}" alt=""></button>${x.b ? `<small>${h(x.b)}</small>` : ""}</span>`).join("")}</div>` : "";
+  const knopf = (art, p, text) => `<button type="button" class="link" data-${art}="${h(p.id)}" aria-label="${h(p.t)}: ${text}">${text}</button>`;
+  return `<ul class="punkte">${l.map(p => `<li${p.raus ? ' class="raus"' : ""}><time class="tab">${h(p.z)}</time><div><b>${h(p.t)}</b>${p.raus ? "<small>Sieht die Familie nicht mehr.</small>" : p.plan ? "" : `<small>${p.z ? "von euch ergänzt" : "Nachricht von euch, steht ganz oben"}</small>`}<div class="tun">${p.raus ? knopf("rein", p, "Zurückholen") : knopf("punkt", p, "Foto/Video") + (p.plan ? knopf("raus", p, "Findet nicht statt") : knopf("weg", p, "Löschen"))}</div>${p.raus ? "" : fotos(f.filter(x => x.p === p.id))}</div></li>`).join("")}</ul>
+    ${rest.length ? `<div class="rest"><b>Ohne bestimmten Punkt</b>${fotos(rest)}</div>` : ""}${f.length ? '<p class="leise klein">Tippt auf ein Bild, um es einem Punkt zuzuordnen, zu beschriften oder zu löschen.</p>' : ""}${w.length ? `<p class="leise klein">${medien(w)} ${w.length === 1 ? "wartet" : "warten"} noch auf Netz.</p>` : ""}`;
+}
+const familieZahl = d => { const e = familienListe("e", d).length, f = familienListe("f", d); return [e && `${e} ${e === 1 ? "eigener Punkt" : "eigene Punkte"}`, f.length && medien(f).replace("Ein ", "1 ").replace("ein ", "1 ")].filter(Boolean).join(", ") || "Tag anpassen, Fotos und Videos zeigen"; };
+const familieBlock = d => `<details class="planb" id="familie" data-tag="${d}"><summary><span><small id="familie-zahl">${familieZahl(d)}</small>Für die Familie</span></summary><div class="innen"><p class="leise klein">Das steht an diesem Tag in der App der Familie.</p><div id="familie-innen">${familieInnen(d)}</div>
+  <label class="knopf zweit">Fotos und Videos hinzufügen<input type="file" accept="image/*,video/*" multiple data-fotos="${d}"></label><p class="leise klein" id="familie-stand" role="status"></p>
+  <form class="ausgabe eintrag"><h3>Etwas anderes gemacht?</h3><div class="zeitpaar"><label>Eigener Punkt<input name="t" type="text" maxlength="${TEXTMAX}" autocomplete="off" placeholder="z. B. Bootstour"></label><label>Uhrzeit<input name="z" type="time"></label></div><p class="leise klein">Die Uhrzeit könnt ihr weglassen. Dann steht der Text als Nachricht ganz oben.</p><div class="fotos auswahl" id="auswahl"></div><label class="knopf zweit"><span>Foto oder Video dazu</span><input type="file" name="fotos" accept="image/*,video/*" multiple></label><p class="fehler" role="alert"></p><button class="knopf">Ergänzen</button></form></div></details>`;
+/* Für einen neuen Punkt gewählte Fotos: sofort zu sehen, gespeichert werden sie mit dem Punkt */
+let auswahl = [];
+function auswahlZeigen() {
+  const A = $("#auswahl"), n = auswahl.length; if (!A) return;
+  A.innerHTML = auswahl.map((x, i) => `<span>${istVideo(x.d) ? `<video src="${x.a}#t=0.1" muted playsinline preload="metadata" aria-label="Ausgewähltes Video"></video>` : `<img src="${x.a}" alt="Ausgewähltes Foto">`}<button type="button" class="ab" data-ab="${i}" aria-label="Nicht verwenden">×</button></span>`).join("") + (n ? `<p class="leise klein">${n === 1 ? "Das wird" : "Die Bilder werden"} mit dem Punkt gespeichert.</p>` : "");
+  const f = A.closest("form"); f.querySelector(".zweit span").textContent = n ? "Noch etwas dazu" : "Foto oder Video dazu"; f.querySelector(".knopf:not(.zweit)").textContent = n ? `Mit ${n === 1 ? (istVideo(auswahl[0].d) ? "Video" : "Foto") : n + (auswahl.some(x => istVideo(x.d)) ? " Bildern" : " Fotos")} ergänzen` : "Ergänzen";
+}
+const auswahlLeeren = () => { auswahl.forEach(x => URL.revokeObjectURL(x.a)); auswahl = []; auswahlZeigen(); };
+const familieMelden = s => { const p = $("#familie-stand"); if (p) p.textContent = s; };
+function familieZeigen() {
+  const D = $("#familie"); if (!D) return; const d = D.dataset.tag, neu = familieInnen(d), F = $("#familie-innen");
+  if (F.dataset.bild !== neu) { F.innerHTML = neu; F.dataset.bild = neu; $("#familie-zahl").textContent = familieZahl(d); }
+  F.querySelectorAll("img[data-foto]:not([src])").forEach(i => fotoAdresse(i.dataset.foto).then(a => { i.src = a; }).catch(() => { }));
+}
+
+/* Ein Foto antippen: zuordnen, beschriften, löschen */
+function fotoBearbeiten(id) {
+  const x = geteilt()[id]?.[2]; if (x?.v !== "f") return;
+  const D = document.createElement("dialog"), P = familienPunkte(x.d).filter(p => !p.raus); D.className = "fotodialog"; D.tabIndex = -1;
+  D.innerHTML = `<form class="ausgabe foto" data-id="${h(id)}">${x.m ? `<video controls playsinline aria-label="Das ausgewählte Video"></video><p class="leise klein" role="status">Video wird geladen …</p>` : '<img alt="Das ausgewählte Foto">'}<label>Gehört zu<select name="p"><option value="">keinem bestimmten Punkt</option>${P.map(p => `<option value="${h(p.id)}"${p.id === x.p ? " selected" : ""}>${h([p.z, p.t].filter(Boolean).join(" "))}</option>`).join("")}</select></label>
+    <label>Beschriftung, freiwillig<input name="b" type="text" maxlength="${TEXTMAX}" autocomplete="off" placeholder="z. B. Abendessen am Strand" value="${h(x.b || "")}"></label><button class="knopf">Speichern</button><div class="paar"><button type="button" class="link" data-weg="${h(id)}">${x.m ? "Video" : "Foto"} löschen</button><button type="button" class="link" data-zu>Abbrechen</button></div></form>`;
+  D.addEventListener("close", () => D.remove()); document.body.append(D); D.showModal(); D.focus(); const V = D.querySelector("video"); fotoAdresse(id).then(a => { if (V) V.poster = a; else D.querySelector("img").src = a; }).catch(() => { });
+  if (V) { const s = D.querySelector("[role=status]"); videoAdresse(id, x.m[0], n => { s.textContent = `Video wird geladen … ${n} %`; }).then(a => { s.remove(); V.src = a; }).catch(() => { s.textContent = "Das Video lässt sich gerade nicht laden."; }); }
+}
+
+/* Fotos: verkleinern (dabei fallen Ort und Aufnahmedaten weg), verschlüsseln, in die Warteschlange, hochladen */
+const fotoDb = () => new Promise((ok, nein) => { const r = indexedDB.open("reisebuch-fotos", 2); r.onupgradeneeded = () => { for (const n of ["q", "t"]) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n, { keyPath: "id" }); }; r.onsuccess = () => ok(r.result); r.onerror = () => nein(r.error); });
+const fotoTu = async (art, tu, wo = "q") => { const d = await fotoDb(); return new Promise((ok, nein) => { const r = tu(d.transaction(wo, art).objectStore(wo));     // q: Bilder, t: Teile der Videos
+    r.onsuccess = () => { ok(r.result); d.close(); }; r.onerror = () => { nein(r.error); d.close(); }; }); };
+const schlangeLesen = async () => { warteschlange = (await fotoTu("readonly", s => s.getAll()).catch(() => [])).map(({ id, d, p, m }) => ({ id, d, p, m })); };
+const bilder = new Map(), filme = new Map(), TEIL = 5e6;
+async function verkleinert(datei) {
+  const b = await createImageBitmap(datei, { imageOrientation: "from-image" }), f = Math.min(1, 1600 / Math.max(b.width, b.height)), c = document.createElement("canvas");
+  c.width = Math.round(b.width * f); c.height = Math.round(b.height * f); c.getContext("2d").drawImage(b, 0, 0, c.width, c.height); b.close?.();
+  return new Promise((ok, nein) => c.toBlob(x => x ? ok(x) : nein(new Error("Bild")), "image/jpeg", .8));
+}
+const verschlossen = async daten => { const iv = crypto.getRandomValues(new Uint8Array(12)), geheim = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await ablageSchluessel(I.familie), daten)), roh = new Uint8Array(12 + geheim.length); roh.set(iv); roh.set(geheim, 12); return roh; };
+const geoeffnet = async roh => crypto.subtle.decrypt({ name: "AES-GCM", iv: roh.slice(0, 12) }, await ablageSchluessel(I.familie), roh.slice(12));
+let nimmtAuf = 0;
+async function fotosAufnehmen(dateien, d, p = "") {
+  let n = 0, fehl = 0, grund = ""; nimmtAuf++;
+  for (const datei of dateien) {
+    const film = istVideo(datei), was = `${film ? "Video" : "Foto"}${dateien.length > 1 ? ` (${++n} von ${dateien.length})` : ""}`; familieMelden(`${was} wird vorbereitet …`);
+    try {
+      const id = "f" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); let blob, m;
+      if (film) {
+        const v = await videoKlein(datei, a => familieMelden(`${was} wird verkleinert: ${a} %. Bitte die App so lange offen lassen.`)), teile = Math.ceil(v.daten.length / TEIL); blob = v.bild; m = [teile, Math.max(1, Math.round(v.sekunden))];
+        for (let i = 1; i <= teile; i++) { const roh = await verschlossen(v.daten.subarray((i - 1) * TEIL, i * TEIL)); await fotoTu("readwrite", s => s.put({ id: `${id}.${i}`, roh }), "t"); }
+        filme.set(id, URL.createObjectURL(new Blob([v.daten], { type: "video/mp4" })));
+      } else blob = await verkleinert(datei);
+      const roh = await verschlossen(await blob.arrayBuffer());
+      await fotoTu("readwrite", s => s.put({ id, d, p, roh, ...(m ? { m } : {}) })); bilder.set(id, URL.createObjectURL(blob));
+    } catch (e) { if (e.klar) grund = e.message; else fehl++; }
+  }
+  nimmtAuf--; await schlangeLesen(); familieZeigen(); familieMelden(""); await fotosSenden();
+  const text = [grund, fehl && (fehl === 1 ? "Eine Datei ließ sich nicht lesen." : `${fehl} Dateien ließen sich nicht lesen.`)].filter(Boolean).join(" ");
+  if (text) familieMelden(`${text} ${$("#familie-stand")?.textContent || ""}`.trim());
+}
+let sendetFotos = false;
+const familieRuf = async (pfad, mehr = {}, art = "") => { const ab = new AbortController(), t = setTimeout(() => ab.abort(), mehr.body?.length > 1e6 ? 180000 : 60000); try { return await fetch(I.familie.api + pfad, { cache: "no-store", signal: ab.signal, ...mehr, headers: { Accept: `application/vnd.github${art}+json`, Authorization: "Bearer " + I.familie.marke } }); } finally { clearTimeout(t); } };
+async function fotosSenden() {
+  if (!I.familie || sendetFotos || !warteschlange.length) return; sendetFotos = true;
+  try {
+    while (warteschlange.length) {
+      const { id } = warteschlange[0], q = await fotoTu("readonly", s => s.get(id)); if (!q) { await schlangeLesen(); continue; }
+      const hoch = async (name, roh) => {
+        for (;;) {
+          const r = await familieRuf(`fotos/${name}.bin`, { method: "PUT", body: JSON.stringify({ message: "Foto", content: zu64(roh) }) }); if (r.ok || r.status === 422) return;     // 422: war schon da
+          if (r.status !== 409) throw new Error("Antwort " + r.status); await new Promise(ok => setTimeout(ok, 800 + Math.random() * 1200));
+        }
+      };
+      const laeuft = `${medien(warteschlange)} ${warteschlange.length === 1 ? "wird" : "werden"} hochgeladen`; familieMelden(laeuft + " …");
+      for (let i = 1; i <= (q.m?.[0] || 0); i++) {                                          // jeder Teil einzeln: nach einem Abbruch geht es beim nächsten weiter
+        const t = await fotoTu("readonly", s => s.get(`${id}.${i}`), "t"); if (!t) continue;
+        familieMelden(`${laeuft}: ${Math.round((i - 1) / q.m[0] * 100)} %`); await hoch(t.id, t.roh); await fotoTu("readwrite", s => s.delete(t.id), "t");
+      }
+      await hoch(id, q.roh);
+      setzGeteilt(id, [0, Date.now(), { v: "f", d: q.d, ...(q.p ? { p: q.p } : {}), ...(q.m ? { m: q.m } : {}) }]); await fotoTu("readwrite", s => s.delete(id)); await schlangeLesen(); familieZeigen();
+    }
+    familieMelden("");
+  } catch (f) { familieMelden(/^Antwort/.test(f.message) ? "Das Hochladen klappt gerade nicht. Alles bleibt gespeichert." : "Gerade kein Netz. Hochgeladen wird später von selbst."); familieZeigen(); }
+  sendetFotos = false;
+}
+async function fotoAdresse(id) {
+  if (bilder.has(id)) return bilder.get(id);
+  const q = warteschlange.some(x => x.id === id) && await fotoTu("readonly", s => s.get(id)).catch(() => null); let roh = q?.roh;     // noch nicht hochgeladen: vom Gerät
+  if (!roh) { const r = await fetch(`${I.familie.roh}fotos/${id}.bin`); if (!r.ok) throw new Error("Foto fehlt"); roh = new Uint8Array(await r.arrayBuffer()); }
+  const a = URL.createObjectURL(new Blob([await geoeffnet(roh)], { type: "image/jpeg" }));
+  bilder.set(id, a); return a;
+}
+async function videoAdresse(id, teile, melde) {
+  if (filme.has(id)) return filme.get(id); const l = [];
+  for (let i = 1; i <= teile; i++) { melde?.(Math.round((i - 1) / teile * 100)); const r = await fetch(`${I.familie.roh}fotos/${id}.${i}.bin`); if (!r.ok) throw new Error("Teil fehlt"); l.push(await geoeffnet(new Uint8Array(await r.arrayBuffer()))); }
+  const a = URL.createObjectURL(new Blob(l, { type: "video/mp4" })); filme.set(id, a); return a;
+}
+async function fotoLoeschen(id, teile = 0) {
+  for (const n of [id, ...Array.from({ length: teile }, (_, i) => `${id}.${i + 1}`)]) {
+    try { const r = await familieRuf(`fotos/${n}.bin`, {}, ".object"); if (r.ok) await familieRuf(`fotos/${n}.bin`, { method: "DELETE", body: JSON.stringify({ message: "Foto weg", sha: (await r.json()).sha }) }); } catch { /* in der Familien-App ist es trotzdem weg */ }
+  }
+}
+
+/* Fassung für die Familien-App: nur nach einem gelungenen Abgleich senden, sonst könnte ein alter Stand einen neuen überschreiben */
+const familienStand = () => ({ eintraege: familienListe("e").map(({ id, d, z, t }) => ({ i: id, d, z: z || "", t })), aus: familienListe("p").filter(a => a.an).map(a => a.p), fotos: familienListe("f").map(({ id, d, p, b, m }) => ({ i: id, d, ...(p ? { p } : {}), ...(b ? { b } : {}), ...(m ? { m } : {}) })) });
+let sendetStand = false, familieGeprueft = false;
+async function familieSenden() {
+  if (!I.familie || sendetStand || abgleichStand !== "ok") return;
+  const bild = familienStand(), s = JSON.stringify(bild); if (familieGeprueft && speicher.lies("familie") === s) return;
+  sendetStand = true;
+  try {
+    for (let v = 0; v < 4; v++) {
+      const r = await familieRuf("tagebuch.json"); let sha, fern = "";
+      if (r.ok) { const j = await r.json(); sha = j.sha; fern = await oeffnen(await ablageSchluessel(I.familie), JSON.parse(atob(j.content.replace(/\s/g, "")))).then(JSON.stringify).catch(() => ""); }
+      else if (r.status !== 404) break;
+      if (fern === s || (!sha && !bild.eintraege.length && !bild.aus.length && !bild.fotos.length)) { speicher.setz("familie", s); familieGeprueft = true; break; }
+      const w = await familieRuf("tagebuch.json", { method: "PUT", body: JSON.stringify({ message: "Stand", content: await einpacken(I.familie, bild), ...(sha ? { sha } : {}) }) });
+      if (w.ok) { speicher.setz("familie", s); familieGeprueft = true; break; }
+      if (w.status !== 409 && w.status !== 422) break;
+      await new Promise(ok => setTimeout(ok, 500 + Math.random() * 1000));
+    }
+  } catch { /* beim nächsten Abgleich wieder */ }
+  sendetStand = false;
+}
+
+/* ---------- Finanzen ----------
+   Beträge in Cent. z = womit bezahlt: 0 oder 1 = Person, 2 = gemeinsames Bargeld. f = für wen: "b" beide, "0"/"1" nur diese Person.
+   k = "bar": Bargeld abgehoben, "r": Geld zurückgezahlt. x = schon ausgeglichen, zählt nur zu den Gesamtausgaben.
+   Buchungen aus der Zahlungsliste heißen z1, z2 …; wer sie ändert oder löscht, legt einen eigenen Eintrag gleichen Namens darüber. */
+const geld = c => (c / 100).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "always" }) + "\u00a0€";
+function geldZahl(s) {                                                             // 1.234,56 und 1,234.56 und 25,000 (Beleg aus Thailand); alles Unklare ist ungültig
+  s = String(s ?? "").replace(/thb|baht|฿|eur|euro|€/gi, "").replace(/[\s\u00a0\u202f']/g, "").replace(/[.,][-–]*$/, "");
+  const m = /^(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?$/.exec(s) || /^(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?$/.exec(s), v = m ? +(m[1].replace(/\D/g, "") + "." + (m[2] || 0)) : NaN;
+  return v > 0 && v < 1e7 && !/^0\d{2,}$/.test(m[1].replace(/\D/g, "")) ? v : NaN;
+}
+const ausListe = id => /^z\d+$/.test(id), geldGueltig = e => !!e?.g && !e.w && Number.isFinite(e.c) && e.c > 0 && [0, 1, 2].includes(e.z);
+function geldNorm(e) {                                                              // ältere Einträge kannten nur b, a, r und s
+  const [f, k, x] = { a: [String(1 - e.z)], s: ["b", "", 1], r: [String(1 - e.z), "r"] }[e.f] || [["b", "0", "1"].includes(e.f) ? e.f : "b", e.k, e.x];
+  return { ...e, f, k: k || "", x: !!x, t: String(e.t || "Ohne Namen").slice(0, 80) };
+}
+function alleAusgaben() {
+  const st = geteilt(), fest = [...I.finanzen.posten, ...I.finanzen.erledigt.map(p => ({ ...p, x: 1 }))].map(p => ({ ...p, id: "z" + p.n }));
+  return [...fest.flatMap(p => { const e = st[p.id]?.[2]; return !e?.g ? [p] : e.w ? [] : geldGueltig(e) ? [{ ...e, id: p.id }] : [p]; }),
+    ...Object.entries(st).filter(([id, e]) => !ausListe(id) && geldGueltig(e[2])).map(([id, e]) => ({ ...e[2], id }))].map(geldNorm);
+}
+const geloeschteListe = () => Object.entries(geteilt()).filter(([id, e]) => ausListe(id) && e[2]?.g && e[2].w).map(([id]) => id);
+function bilanz(l) {
+  const bezahlt = [0, 0], teil = [0, 0]; let doppelt = 0, fertig = 0, bar = 0;                      // doppelter Saldo, damit halbe Cent nicht verloren gehen
+  for (const e of l) {
+    if (e.k !== "r") [0, 1].forEach(i => { teil[i] += e.z === 2 ? (e.f === "b" ? 0 : +e.f === i ? e.c : -e.c) : e.f === "b" ? e.c : +e.f === i ? 2 * e.c : 0; });   // was auf jeden entfällt, ebenfalls doppelt
+    if (e.z === 2) { bar += e.c; if (e.f !== "b") doppelt += e.f === "0" ? -e.c : e.c; continue; }   // das Bargeld gehört beiden: die andere Hälfte wird gutgeschrieben
+    const s = e.z ? -1 : 1;
+    if (e.k === "r") { doppelt += 2 * s * e.c; continue; }
+    if (e.x || +e.f === e.z) { fertig += e.c; continue; }
+    bezahlt[e.z] += e.c; doppelt += s * e.c * (e.f === "b" ? 1 : 2);
+  }
+  return { bezahlt, fertig, bar, teil: teil.map(x => Math.round(x / 2)), gleich: Math.abs(teil[0] - teil[1]) <= 2, gesamt: bezahlt[0] + bezahlt[1] + fertig, offen: Math.abs(doppelt) <= 2 ? 0 : Math.round(Math.abs(doppelt) / 2), schuldner: doppelt > 0 ? 1 : 0 };   // ein Rundungscent zählt als quitt
+}
+const schuldSatz = B => { const P = I.finanzen.personen; return B.offen ? `${P[B.schuldner]} schuldet ${P[1 - B.schuldner]}` : "Ihr seid quitt"; };
+const schuldInnen = () => { const B = bilanz(alleAusgaben()); return `<span>${h(schuldSatz(B))}</span>${B.offen ? `<strong class="tab">${geld(B.offen)}</strong>` : ""}`; };
+/* Bezahlt minus eigener Anteil, je Person eine Spalte. Der Anteil wird so gerundet, dass jede Spalte auf den Cent aufgeht. */
+function abrechnung(l, B) {
+  const s = B.schuldner, r = [0, 1].map(i => l.reduce((x, e) => e.k !== "r" ? x : e.z === i ? x + e.c : x - e.c, 0)), anteil = [0, 0];   // r: gegeben minus bekommen
+  anteil[s] = B.offen + B.bezahlt[s] + r[s]; anteil[1 - s] = B.bezahlt[0] + B.bezahlt[1] - anteil[s];
+  return { r, anteil };
+}
+const NEUESTE = 5;
+function geldInnen() {
+  const P = I.finanzen.personen, l = alleAusgaben(), B = bilanz(l), A = abrechnung(l, B), datumKurz = d => /^\d{4}-\d\d-\d\d$/.test(d || "") ? `${d.slice(8)}.${d.slice(5, 7)}.` : "";
+  const neuZuerst = (a, b) => (b.d || "0") < (a.d || "0") ? -1 : (b.d || "0") > (a.d || "0") ? 1 : b.id < a.id ? -1 : b.id > a.id ? 1 : 0;
+  const zeile = e => `<li><span class="mitte"><b>${h(e.t)}</b><small>${[e.k === "r" ? `${h(P[e.z])} an ${h(P[1 - e.z])}` : e.z === 2 ? "aus unserem Bargeld" : h(P[e.z]), datumKurz(e.d), h(e.o), e.k !== "r" && e.f !== "b" ? `nur für ${h(P[+e.f])}` : "", e.x ? "schon erledigt" : "", h(e.s)].filter(Boolean).join(" · ")}</small></span><span class="rechts"><span class="preis tab">${geld(e.c)}</span><button type="button" class="link" data-geld="${h(e.id)}" aria-label="${h(e.t)} ändern oder löschen">ändern</button></span></li>`;
+  const liste = m => `<ul class="posten">${m.map(zeile).join("")}</ul>`, spalten = (name, f, klasse = "") => `<tr${klasse}><th scope="row">${name}</th>${[0, 1].map(i => `<td class="tab">${f(i)}</td>`).join("")}</tr>`;
+  const weg = geloeschteListe().length, alle = l.sort(neuZuerst), alt = alle.slice(NEUESTE), selbst = l.some(e => e.z !== 2 && !e.x && +e.f === e.z);
+  return `<h2>Abrechnung</h2><div class="karte"><table class="abrechnung"><thead><tr><td></td>${P.map(n => `<th scope="col">${h(n)}</th>`).join("")}</tr></thead><tbody>
+    ${spalten("Bezahlt", i => geld(B.bezahlt[i]))}${spalten("Eigener Anteil", i => geld(A.anteil[i]))}
+    ${A.r[0] ? spalten("Ausgleich", i => `<small>${A.r[i] > 0 ? "gegeben" : "bekommen"}</small>${geld(Math.abs(A.r[i]))}`) : ""}
+    ${spalten("Offen", i => B.offen ? `<small>${i === B.schuldner ? "zahlt noch" : "bekommt noch"}</small>${geld(B.offen)}` : "nichts", ' class="ergebnis"')}</tbody></table>
+    <p class="leise klein">Zusammen habt ihr bisher ${geld(B.gesamt)} ausgegeben, ${B.gleich ? `etwa ${geld(Math.round(B.gesamt / 2))} pro Person` : `davon ${geld(B.teil[0])} für ${h(P[0])} und ${geld(B.teil[1])} für ${h(P[1])}`}.${B.fertig ? ` ${geld(B.fertig)} davon sind schon erledigt${selbst ? " oder waren nur für einen selbst" : ""} und werden nicht verrechnet.` : ""}</p></div>
+    <h2>Alle Einträge</h2><div class="karte">${alle.length ? liste(alle.slice(0, NEUESTE)) : "<p>Noch nichts eingetragen.</p>"}</div>
+    ${alt.length ? `<details class="planb" data-name="alt"><summary>Ältere Einträge (${alt.length})</summary><div class="innen">${liste(alt)}</div></details>` : ""}${weg ? `<p class="zurueckholen"><button type="button" class="link" data-buch-zurueck>${weg === 1 ? "Eine gelöschte Buchung" : `${weg} gelöschte Buchungen`} wiederherstellen</button></p>` : ""}`;
+}
+/* Eintragen und Ändern: ein Formular, das nur fragt, was für die gewählte Art nötig ist */
+let buch = null, buchMeldung = "";
+const buchNeu = () => { const v = speicher.lies("ausgabe") || {}; return { id: "", art: "aus", t: "", b: "", w: v.w === "EUR" ? "EUR" : "THB", z: v.z === 1 ? 1 : 0, f: "b", x: false, d: "", o: "" }; };
+const zahlText2 = v => v.toLocaleString("de-DE", { maximumFractionDigits: 2, useGrouping: "always" });
+function buchAus(e) { const b = zahlText2(e.m || e.c / 100), w = e.m && e.u === "THB" ? "THB" : "EUR"; return { alt: { b, w, c: e.c }, id: e.id, art: e.k || "aus", t: e.t, b, w, z: e.z, f: e.f, x: e.x, d: e.d || "", o: e.m ? "" : e.o || "" }; }
+function buchEintrag() {
+  const b = buch, v = geldZahl(b.b), art = b.art, z = +b.z, f = art === "r" ? String(1 - z) : art === "bar" ? "b" : b.f;
+  return { t: art === "bar" ? "Bargeld abgehoben" : art === "r" ? "Ausgleich" : b.t.trim(), v, c: isNaN(v) ? 0 : b.alt && b.alt.b === b.b && b.alt.w === b.w ? b.alt.c : Math.round((b.w === "THB" ? v / I.meta.kurs : v) * 100 + 1e-7), z, f, k: art === "aus" ? "" : art, x: b.x && buchMitX() };
+}
+const buchMitX = () => buch.art !== "r" && +buch.z !== 2 && !(buch.art === "aus" && buch.f === String(buch.z));
+function buchFolge() {
+  const P = I.finanzen.personen, e = buchEintrag(), a = P[e.z], n = P[1 - e.z], halb = e.c ? `: ${geld(Math.round(e.c / 2))}` : "", ganz = e.c ? `: ${geld(e.c)}` : "";
+  const satz = e.x ? "Zählt zu euren Ausgaben, wird aber nicht mehr verrechnet."
+    : e.k === "r" ? `${a} begleicht Schulden bei ${n}${ganz}.`
+    : e.z === 2 ? (e.f === "b" ? "Nichts zu verrechnen, das Bargeld gehört euch schon je zur Hälfte. Eintragen müsst ihr das nur, wenn ihr es in der Übersicht sehen wollt." : `${P[+e.f]} zahlt das allein. ${P[1 - e.f]} gehörte die Hälfte des Geldes und bekommt sie gutgeschrieben${halb}.` + (alleAusgaben().some(q => q.k === "bar" && q.id !== buch.id) ? "" : " Tragt dazu auch die Abhebung ein, sonst fehlt sie in der Rechnung."))
+    : e.k === "bar" ? `${n} übernimmt die Hälfte${halb}. Was ihr davon gemeinsam bezahlt, müsst ihr nicht mehr eintragen.`
+    : e.f === "b" ? `${n} übernimmt die Hälfte${halb}.` : e.f === String(e.z) ? `${a} hat das für sich selbst bezahlt. An den Schulden ändert sich nichts.` : `${n} übernimmt alles${ganz}.`;
+  if (!e.c) return h(satz);
+  const B = bilanz([...alleAusgaben().filter(q => q.id !== buch.id), e]);
+  return `${h(satz)}<br><b>Danach: ${h(schuldSatz(B))}${B.offen ? ` ${geld(B.offen)}` : ""}.</b>`;
+}
+function buchInnen() {
+  const P = I.finanzen.personen, b = buch, aus = b.art === "aus";
+  const wahl = (name, frage, l) => `<div class="feld" role="group" aria-label="${frage}"><span class="frage">${frage}</span><div class="wahl">${l.map(([k, t]) => `<button type="button" data-buch="${name}" data-wert="${k}" aria-pressed="${String(b[name]) === k}">${h(t)}</button>`).join("")}</div></div>`;
+  const meldung = buchMeldung; buchMeldung = "";
+  return `<h2>${b.id ? "Eintrag ändern" : "Neuer Eintrag"}</h2>${meldung ? `<p class="gespeichert" role="status">${h(meldung)}</p>` : ""}<form class="ausgabe buch karte">
+    ${wahl("art", "Was tragt ihr ein?", [["aus", "Ausgabe"], ["bar", "Abhebung"], ["r", "Ausgleich"]])}
+    <p class="leise klein buch-hilfe">${{ aus: "Einer von euch hat etwas gekauft, gebucht oder bezahlt.", bar: "Bargeld vom Automaten, das ihr zusammen ausgebt.", r: "Einer gibt dem anderen Geld, um Schulden zu begleichen, bar, per PayPal oder Überweisung." + (b.vor ? " Der offene Betrag ist schon eingetragen." : "") }[b.art]}</p>
+    ${aus ? `<label>Wofür?<input name="t" type="text" maxlength="80" autocomplete="off" placeholder="z. B. Abendessen" value="${h(b.t)}"></label>` : ""}
+    <div class="betrag"><label>Betrag<input name="b" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${h(b.b)}"></label><div class="wahl" role="group" aria-label="Währung">${[["THB", "Baht"], ["EUR", "Euro"]].map(([k, t]) => `<button type="button" data-buch="w" data-wert="${k}" aria-pressed="${b.w === k}">${t}</button>`).join("")}</div></div>
+    ${wahl("z", aus ? "Wessen Geld?" : b.art === "bar" ? "Von wessen Konto?" : "Wer gibt das Geld?", [["0", P[0]], ["1", P[1]], ...(aus ? [["2", "Unser Bargeld"]] : [])])}
+    ${aus ? wahl("f", "Für wen?", [["b", "Uns beide"], ["0", "Nur " + P[0]], ["1", "Nur " + P[1]]]) : ""}
+    ${buchMitX() ? `<ul class="haken merken"><li><label><input type="checkbox" id="buch-x"${b.x ? " checked" : ""}><span>Schon erledigt, z. B. per PayPal erstattet</span></label></li></ul>` : ""}
+    <p class="folge" id="buch-folge" role="status">${buchFolge()}</p><p class="fehler" role="alert"></p>
+    <button class="knopf">Speichern</button>${b.id ? '<div class="paar"><button type="button" class="link" data-buch="loeschen">Eintrag löschen</button><button type="button" class="link" data-buch="abbrechen">Abbrechen</button></div>' : ""}</form>`;
+}
+function buchZeigen(hin) { const B = $("#buch"); if (!B) return; B.innerHTML = buchInnen(); if (hin) B.scrollIntoView({ block: "start" }); }
+function buchFertig(text = "") { buch = buchNeu(); buchMeldung = text; document.activeElement?.blur(); buchZeigen(); hakenZeigen(); scrollTo(0, 0); }
+function buchKlick(b) {
+  const { buch: name, wert } = b.dataset;
+  if (name === "abbrechen") return buchFertig();
+  if (name === "loeschen") { if (confirm(`„${buch.t}“ ${I.abgleich ? "für euch beide " : ""}löschen?`)) { setzGeteilt(buch.id, [0, Date.now(), ausListe(buch.id) ? { g: 1, w: 1 } : { w: 1 }]); buchFertig(`Gelöscht: ${buch.t || "Eintrag"}.`); } return; }
+  buch[name] = name === "z" ? +wert : wert; if (buch.art !== "aus" && buch.z === 2) buch.z = 0;
+  if (name === "art") {                                                             // Ausgleich: offenen Betrag vorschlagen, beim Wechsel wieder entfernen
+    const B = bilanz(alleAusgaben().filter(q => q.id !== buch.id)), vorschlag = zahlText2(B.offen / 100);
+    if (wert === "r" && !buch.b && B.offen) Object.assign(buch, { vor: { w: buch.w, z: buch.z, b: vorschlag }, b: vorschlag, w: "EUR", z: B.schuldner });
+    else if (wert !== "r" && buch.vor) Object.assign(buch, buch.b === buch.vor.b || !buch.b ? { ...buch.vor, b: "" } : {}, { vor: null });
+  }
+  buchZeigen(); [...document.querySelectorAll(`[data-buch="${name}"]`)].find(q => q.dataset.wert === wert)?.focus({ preventScroll: true });
+}
+function buchSpeichern(form) {
+  const e = buchEintrag(), fehler = form.querySelector(".fehler");
+  fehler.textContent = !e.t ? "Bitte kurz eintragen, wofür." : isNaN(e.v) ? "Bitte nur einen Betrag eintragen, zum Beispiel 350 oder 12,50." : e.c < 1 ? "Der Betrag ist kleiner als ein Cent." : ""; if (fehler.textContent) return;
+  if (e.k !== "r") speicher.setz("ausgabe", { w: buch.w, z: e.z });
+  setzGeteilt(buch.id || "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), [0, Date.now(), { g: 1, t: e.t.slice(0, 80), c: e.c, z: e.z, f: e.f, ...(e.k ? { k: e.k } : {}), ...(e.x ? { x: 1 } : {}), d: buch.d || datum(jetzt()), o: buch.w === "THB" ? zahlText2(e.v) + " THB" : buch.o, m: e.v, u: buch.w }]);
+  buchFertig(`Gespeichert: ${e.t.slice(0, 80)}, ${geld(e.c)}.`);
+}
+function seiteFinanzen() {
+  buch ||= buchNeu(); const P = I.finanzen.personen, bald = alleAusgaben().filter(e => /abgebucht/.test(e.s));
+  return `${kopf("Finanzen", "", `<p class="schuld" id="schuld">${schuldInnen()}</p>`, ["Mehr", "#/mehr"])}<main class="breite"><div id="buch">${buchInnen()}</div><div id="geld">${geldInnen()}</div>
+  ${I.abgleich ? `<p class="leise abgleich" id="abgleich" role="status">${ABGLEICH[abgleichStand]}</p>` : ""}
+  <details class="planb" style="margin-top:22px" data-name="regeln"><summary>So wird gerechnet</summary><div class="innen"><ul class="hinweise"><li><b>Offen</b> ist, was jeder bezahlt hat, minus seinen eigenen Anteil. Gemeinsame Ausgaben teilt ihr je zur Hälfte.</li><li><b>Unser Bargeld:</b> Die Abhebung wird einmal geteilt, danach gehört euch jeder Schein zur Hälfte. Gemeinsames Essen davon müsst ihr nicht eintragen. Kauft einer davon etwas nur für sich, tragt es mit „Unser Bargeld“ und „Nur ${h(P[0])}“ oder „Nur ${h(P[1])}“ ein.</li><li><b>Ausgleich</b> tragt ihr ein, wenn einer dem anderen Schulden zurückzahlt. Das ist keine neue Ausgabe.</li><li><b>Schon erledigt</b> heißt: Diese eine Ausgabe ist zwischen euch geklärt, zum Beispiel gleich per PayPal erstattet. Sie zählt zu euren Ausgaben, wird aber nicht mehr verrechnet.</li><li>Baht rechnet die App mit ${String(I.meta.kurs).replace(".", ",")} THB je Euro um. Kennt ihr den Betrag vom Konto, tragt lieber den in Euro ein.</li>${bald.length ? `<li>Schon eingerechnet, obwohl noch nicht abgebucht: ${bald.map(e => `${h(e.t)}, ${geld(e.c)}`).join("; ")}.</li>` : ""}<li>Die Buchungen bis ${h(I.finanzen.stand)} stammen aus eurer Zahlungsliste. Auch sie lassen sich ändern oder löschen.</li></ul></div></details></main>`;
+}
+
+const MEHR = [["finanzen", "Finanzen", "Ausgaben eintragen, wer schuldet wem"], ["tauchen", "Tauchen", "Advanced-Kurs, Tauchschulen mit Anfrage, Tauchplätze"], ["buchungen", "Buchungen", "Tickets, Flüge, Unterkünfte, Roller"], ["praktisch", "Praktisch", "Geld, Internet, Roller, Regeln, Einreise"], ["notfall", "Notfall", "Nummern und Unterkünfte"], ["heute/vorher", "Vorher", "Offene To-dos und Packliste"]];
+function seiteMehr() {
+  const m = document.documentElement.dataset.modus || "auto";
+  return `${kopf("Mehr")}<main class="breite"><div style="height:18px"></div><ul class="liste">${[...MEHR, ...(I.gaeste ? [["gaeste", "Wer mitliest", "Wer die App der Familie geöffnet hat"]] : [])].map(([a, b, c]) => `<li><a href="#/${a}"><span class="mitte"><b>${b}</b><span class="leise">${c}</span></span></a></li>`).join("")}</ul>
+    <h2>Wo finde ich was?</h2><div class="karte"><dl><dt>Heute</dt><dd>Der Plan für einen Tag, mit Gezeiten und Plan B. Ganz links steht „Vorher“ mit To-dos und Packliste.</dd><dt>Überblick</dt><dd>Die ganze Reise auf einen Blick: Karte, Orte, Hotels, Tage.</dd><dt>Tipps</dt><dd>Was sich an einem Ort lohnt, wenn ihr Ideen sucht.</dd><dt>Fahrten</dt><dd>Wie ihr zum nächsten Ort kommt und wo ihr Tickets kauft.</dd><dt>Mehr</dt><dd>Zum Nachschlagen: Finanzen, Buchungen, Regeln, Notfall, Tauchen.</dd></dl></div>
+    <h2>Darstellung</h2><div class="wahl" role="group" aria-label="Darstellung">${[["auto", "Wie das Gerät"], ["hell", "Hell"], ["dunkel", "Dunkel"]].map(([k, t]) => `<button type="button" data-modus="${k}" aria-pressed="${k === m}">${t}</button>`).join("")}</div>
+    <h2>Über diese Seite</h2><p class="leise">Stand ${h(I.meta.stand)}. Funktioniert auch ohne Netz, sobald sie einmal geöffnet war. Gezeiten haben eine Unsicherheit von 20 bis 30 Minuten.</p>${window.VORSCHAU ? "" : '<p><button type="button" class="link" id="sperren">Auf diesem Gerät sperren</button></p>'}</main>`;
+}
+
+/* ---------- Wer die App der Familie öffnet ----------
+   Je Gerät ein Eintrag [1, letzter Besuch, {n: Vorname, g: Gerät, d: Besuchstage, s: Adresse für Mitteilungen}], geschrieben von der Familien-App.
+   Derselbe Vorname auf mehreren Geräten ist eine Person. */
+let gaesteFehler = false;
+const gastTag = ms => { const f = x => new Date(x).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" }); return f(ms) === f(Date.now()) ? "heute" : f(ms); };
+function gaesteInnen() {
+  const l = {}, da = speicher.lies("gaeste");
+  for (const [, z, g] of Object.values(da || {})) { if (typeof g?.n !== "string" || !Array.isArray(g.d)) continue; const k = g.n.toLowerCase(), x = l[k] ||= { n: g.n, z, geraete: new Set(), tage: new Set() }; x.z = Math.max(x.z, z); x.geraete.add(g.g); if (g.s) x.push = true; g.d.forEach(d => x.tage.add(d)); }
+  const leute = Object.values(l).sort((a, b) => b.z - a.z);
+  return `${leute.length ? `<ul class="liste">${leute.map(g => `<li><span class="mitte"><b>${h(g.n)}</b><span class="leise">Zuletzt ${h(gastTag(g.z))}, ${g.tage.size === 1 ? "bisher an einem Tag" : `insgesamt an ${g.tage.size} Tagen`}<br>${h([...g.geraete].sort().join(" und "))}${g.push ? ", Mitteilungen eingeschaltet" : ""}</span></span></li>`).join("")}</ul>` : `<p>${da ? "Bisher hat noch niemand die App geöffnet." : gaesteFehler ? "" : "Einen Moment …"}</p>`}${gaesteFehler ? '<p class="leise klein">Gerade keine Verbindung. Neuere Besuche fehlen hier vielleicht.</p>' : ""}`;
+}
+async function gaesteHolen() {
+  const A = I.gaeste; if (!A) return;
+  try {
+    const r = await fetch(A.ort, { headers: { Accept: "application/vnd.github+json", Authorization: "Bearer " + A.marke }, cache: "no-store" });
+    if (!r.ok && r.status !== 404) throw new Error("Antwort " + r.status);
+    speicher.setz("gaeste", r.ok ? await auspacken(A, (await r.json()).content) : {}); gaesteFehler = false;
+  } catch { gaesteFehler = true; }
+  const G = $("#gaeste"); if (G) G.innerHTML = gaesteInnen();
+}
+function seiteGaeste() {
+  gaesteHolen();
+  return `${kopf("Wer mitliest", "Diese Vornamen wurden in der App der Familie eingetragen.", "", ["Mehr", "#/mehr"])}<main class="breite"><div style="height:18px"></div><div id="gaeste">${gaesteInnen()}</div><p class="leise klein" style="margin-top:18px">Jeder trägt seinen Vornamen selbst ein, geprüft wird er nicht.</p></main>`;
+}
+
+/* ---------- Navigation ---------- */
+const SYM = {
+  heute: '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M18.7 5.3l-1.8 1.8M7.1 16.9l-1.8 1.8"/>',
+  route: '<circle cx="6" cy="18.5" r="2.6"/><circle cx="18" cy="5.5" r="2.6"/><path d="M8.6 18.5H15a3.3 3.3 0 0 0 0-6.6H9a3.2 3.2 0 0 1 0-6.4h6.4"/>',
+  orte: '<path d="M12 3.200l2.700 5.500 6.100.900-4.400 4.300 1 6.100L12 17.100l-5.400 2.900 1-6.100-4.400-4.300 6.100-.900z"/>',
+  fahrten: '<path d="M3 14.500h18l-2.600 5H6.200L3 14.500zM12 14.500V3.500l6 7.500h-6M9 14.500V7l-4 7.500"/>',
+  tauchen: '<path d="M3 7.500h15v5a3 3 0 0 1-3 3h-1.600l-2.900-2.900-2.900 2.900H6a3 3 0 0 1-3-3v-5zM21 3.500V16a4 4 0 0 1-4 4h-2"/>',
+  buchungen: '<path d="M4 6.500h16v3.700a2 2 0 0 0 0 3.800v3.700H4V14a2 2 0 0 0 0-3.800V6.500zM14 7v10.500" />',
+  praktisch: '<path d="M4 19.500V6a2 2 0 0 1 2-2h13v13.500H6a2 2 0 0 0-2 2zm0 0a1.500 1.500 0 0 0 1.500 1.500H19"/>',
+  mehr: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+};
+const NAV = [["heute", "Heute"], ["route", "Überblick"], ["orte", "Tipps"], ["fahrten", "Fahrten"], ["tauchen", "Tauchen", "nur-breit"], ["buchungen", "Buchungen", "nur-breit"], ["praktisch", "Praktisch", "nur-breit"], ["mehr", "Mehr"]];
+const SEITEN = { heute: seiteHeute, route: seiteRoute, orte: (a, b) => a ? seiteOrt(a, b) : seiteOrte(), fahrten: seiteFahrten, tauchen: seiteTauchen, praktisch: seitePraktisch, notfall: seiteNotfall, finanzen: seiteFinanzen, buchungen: seiteBuchungen, ticket: seiteTicket, packen: seiteVorher, gaeste: () => I.gaeste ? seiteGaeste() : seiteMehr(), mehr: seiteMehr };
+let gezeichnet = 0;
+function zeigen(ev) {
+  if (ev) bearbeitet = offen = "";
+  gezeichnet = jetzt();
+  const [, s = "heute", arg, arg2] = (location.hash || "#/heute").split("/"), seite = SEITEN[s] ? s : "heute";
+  const breit = matchMedia("(min-width:900px)").matches, aktiv = NAV.some(n => n[0] === seite && (breit || !n[2])) ? seite : "mehr";
+  document.body.innerHTML = `${SEITEN[seite](arg, arg2)}<nav class="leiste" aria-label="Bereiche"><div>${NAV.map(([id, t, k]) => `<a href="#/${id}"${k ? ` class="${k}"` : ""}${id === aktiv ? ' aria-current="page"' : ""}><svg viewBox="0 0 24 24" aria-hidden="true">${SYM[id]}</svg>${t}</a>`).join("")}</div></nav>`;
+  const el = seite === "fahrten" && arg ? document.getElementById(arg) : seite === "tauchen" && arg ? document.getElementById("t-" + arg) : seite === "orte" && arg2 && ev ? $("#umkreis") : null;
+  if (el) { if (el.tagName === "DETAILS") el.open = true; el.scrollIntoView(); } else if (ev) scrollTo(0, 0);
+  auswahl = []; familieZeigen(); ticketZeigen();
+  const t = $(".tage [aria-current]"); if (t) t.parentElement.scrollLeft = t.offsetLeft - t.parentElement.clientWidth / 2 + 25;
+  const f = $(".filter [aria-pressed=true]"); if (f) f.parentElement.scrollLeft = f.offsetLeft - f.parentElement.offsetLeft - (f.parentElement.clientWidth - f.offsetWidth) / 2;
+  gezeitenZeiger();
+}
+/* Bleibt die App offen oder kommt sie aus dem Hintergrund: neuer Tag oder neue Uhrzeit, dann neu zeichnen */
+function auffrischen() {
+  if (document.hidden || !I) return;
+  const n = jetzt(), neuerTag = datum(n) !== datum(gezeichnet), tag = I.tage.find(t => t.d === datum(n)), heuteSeite = /^(#\/heute.*)?$/.test(location.hash);
+  if (!neuerTag && !(heuteSeite && tag && laufend(tag, n) !== laufend(tag, gezeichnet))) return;
+  if (document.activeElement?.matches("input:not([type=checkbox])") || halbfertig()) return;
+  const y = scrollY, l = $(".tage")?.scrollLeft, offen = [...document.querySelectorAll("details")].map(d => d.open);
+  zeigen(); if (!neuerTag) document.querySelectorAll("details").forEach((d, i) => { d.open = !!offen[i]; });
+  scrollTo(0, y); if (l !== undefined && $(".tage") && !neuerTag) $(".tage").scrollLeft = l;
+}
+document.addEventListener("visibilitychange", auffrischen); addEventListener("pageshow", auffrischen); setInterval(auffrischen, 60000);
+addEventListener("change", e => {
+  const c = e.target;
+  if (c.name === "fotos") { auswahl.push(...[...c.files].map(d => ({ d, a: URL.createObjectURL(d) }))); c.value = ""; auswahlZeigen(); return; }
+  if (c.dataset.fotos) { const l = [...c.files], p = c.dataset.fuer; c.value = ""; delete c.dataset.fuer; if (l.length) fotosAufnehmen(l, c.dataset.fotos, p); return; }
+  if (c.id === "buch-x") { buch.x = c.checked; $("#buch-folge").innerHTML = buchFolge(); return; }
+  if (c.id === "tagwahl") { wahl.tag = c.value; $("#tipps").innerHTML = tippListe(ortVon(wahl.ort)); return; }
+  if (!("haken" in c.dataset)) return;
+  const id = c.dataset.id, alt = geteilt()[id]; setzGeteilt(id, [c.checked ? 1 : 0, Date.now(), ...(alt?.[2] ? [alt[2]] : [])]);
+  hakenZeigen();
+});
+addEventListener("input", e => {
+  if (e.target.form?.matches("form.buch") && ["t", "b"].includes(e.target.name)) { buch[e.target.name] = e.target.value; $("#buch-folge").innerHTML = buchFolge(); return; }
+  if (!I) return; const zahl = geldZahl, fmt = v => isFinite(v) ? v.toFixed(2).replace(".", ",") : "";
+  if (e.target.id === "thb") $("#eur").value = fmt(zahl(e.target.value) / I.meta.kurs);
+  if (e.target.id === "eur") $("#thb").value = isFinite(zahl(e.target.value)) ? Math.round(zahl(e.target.value) * I.meta.kurs) : "";
+});
+addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if ("bearbeiten" in b.dataset) { const s = b.dataset.bearbeiten || bearbeitet, f = $("form.aendern"); if (f) punktSichern(f); bearbeitet = b.dataset.bearbeiten; offen = ""; hakenZeigen(); [...document.querySelectorAll("[data-tun]")].find(x => x.dataset.tun === s)?.querySelector("button")?.focus({ preventScroll: true }); return; }
+  if (b.dataset.aendern) { const f = $("form.aendern"); if (f) punktSichern(f); offen = b.dataset.aendern; hakenZeigen(); const i = $("form.aendern input"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
+  if (b.dataset.raushaken) { const t = geteilt()[b.dataset.raushaken]?.[2]?.t; setzGeteilt(b.dataset.raushaken, [0, Date.now(), { ...(t ? { t } : {}), w: 1 }]); return hakenZeigen(); }
+  if (b.dataset.zurueckhaken) { const id = b.dataset.zurueckhaken, t = geteilt()[id][2].t; setzGeteilt(id, [0, Date.now(), ...(t ? [{ t }] : [])]); return hakenZeigen(); }
+  if (b.dataset.ab) { URL.revokeObjectURL(auswahl[+b.dataset.ab].a); auswahl.splice(+b.dataset.ab, 1); return auswahlZeigen(); }
+  if (b.dataset.bild) return fotoBearbeiten(b.dataset.bild);
+  if ("teilen" in b.dataset) return ticketTeilen();
+  if ("zu" in b.dataset) return b.closest("dialog").close();
+  if (b.dataset.punkt) { const i = $("#familie input[data-fotos]"); i.dataset.fuer = b.dataset.punkt; i.click(); return; }
+  if (b.dataset.raus || b.dataset.rein) { const p = b.dataset.raus || b.dataset.rein; setzGeteilt("p" + p, [b.dataset.raus ? 1 : 0, Date.now(), { v: "p", d: b.closest("#familie").dataset.tag, p }]); hakenZeigen(); $(`#familie [data-${b.dataset.raus ? "rein" : "raus"}="${p}"]`)?.focus({ preventScroll: true }); return; }
+  if (b.dataset.buch) return buchKlick(b);
+  if (b.dataset.geld) { const g = alleAusgaben().find(q => q.id === b.dataset.geld); if (g) { buch = buchAus(g); buchZeigen(true); } return; }
+  if ("buchZurueck" in b.dataset) { geloeschteListe().forEach(id => setzGeteilt(id, [0, Date.now(), { p: 1 }])); return zeigen(); }
+  if (b.dataset.filter) {
+    wahl.kat = b.dataset.filter;
+    b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); $("#tipps").innerHTML = tippListe(ortVon(wahl.ort));
+  }
+  if (b.dataset.neu) {
+    b.outerHTML = `<form class="neu" data-liste="${h(b.dataset.neu)}"><input type="text" maxlength="${TEXTMAX}" placeholder="Was ist zu tun?" aria-label="Eigener Punkt" enterkeyhint="done" autocomplete="off"><button class="knopf">Hinzufügen</button></form>`;
+    $(`form.neu[data-liste="${b.dataset.neu}"] input`).focus();
+  }
+  if (b.dataset.weg) { const e = geteilt()[b.dataset.weg]; if (e?.[2] && confirm(`${e[2].v === "f" ? (e[2].m ? "Dieses Video" : "Dieses Foto") : `„${e[2].t}“`} ${e[2].v ? "auch bei der Familie " : I.abgleich ? "für euch beide " : ""}löschen?`)) { if (e[2].v === "f") fotoLoeschen(b.dataset.weg, e[2].m?.[0]); setzGeteilt(b.dataset.weg, [0, Date.now(), { w: 1 }]); b.closest("dialog")?.close(); hakenZeigen(); } }
+  if (b.dataset.modus) { modus(b.dataset.modus); speicher.setz("modus", b.dataset.modus); zeigen(); }
+  if (b.id === "sperren") schluesselLoeschen().then(() => location.reload());
+});
+/* Neuen Text sichern. Haken und Liste bleiben. Leer oder wie vorgegeben: Der ursprüngliche Text gilt wieder. */
+function punktSichern(f) {
+  const id = f.dataset.id, neu = f.querySelector("input").value.trim().slice(0, TEXTMAX), alt = geteilt()[id], l = Object.values(LISTEN).flatMap(x => x.eintraege), vor = l.find(x => x[0] === id)?.[1]; offen = "";
+  if (alt?.[2]?.l) { if (neu && neu !== alt[2].t) setzGeteilt(id, [alt[0], Date.now(), { ...alt[2], t: neu }]); }
+  else if (vor !== undefined && neu !== (alt?.[2]?.t || vor)) setzGeteilt(id, [alt?.[0] || 0, Date.now(), ...(neu && neu !== vor ? [{ t: neu }] : [])]);
+}
+addEventListener("submit", e => {
+  const f = e.target;
+  if (f.matches("form.aendern")) { e.preventDefault(); punktSichern(f); f.querySelector("input").blur(); return hakenZeigen(); }
+  if (f.matches("form.foto")) {
+    e.preventDefault(); const id = f.dataset.id, x = geteilt()[id]?.[2], p = f.elements.p.value, b = f.elements.b.value.trim();
+    if (x?.v === "f") setzGeteilt(id, [0, Date.now(), { v: "f", d: x.d, ...(p ? { p } : {}), ...(b ? { b: b.slice(0, TEXTMAX) } : {}), ...(x.m ? { m: x.m } : {}) }]);
+    f.closest("dialog").close(); hakenZeigen(); return;
+  }
+  if (f.matches("form.eintrag")) {
+    e.preventDefault(); const t = f.elements.t.value.trim(), z = f.elements.z.value, d = f.closest("#familie").dataset.tag, fehler = f.querySelector(".fehler");
+    fehler.textContent = t ? "" : "Bitte kurz eintragen, was ihr macht."; if (!t) return;
+    const id = "v" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), fotos = auswahl.map(x => x.d);
+    setzGeteilt(id, [0, Date.now(), { v: "e", d, t: t.slice(0, TEXTMAX), z: /^\d\d:\d\d$/.test(z) ? z : "" }]);
+    f.reset(); auswahlLeeren(); document.activeElement?.blur(); hakenZeigen(); if (fotos.length) fotosAufnehmen(fotos, d, id); return;
+  }
+  if (f.matches("form.buch")) { e.preventDefault(); return buchSpeichern(f); }
+  if (!f.matches("form.neu")) return; e.preventDefault();
+  const i = f.querySelector("input"), t = i.value.trim(); if (!t) return i.focus();
+  setzGeteilt("e" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), [0, Date.now(), { t: t.slice(0, TEXTMAX), l: f.dataset.liste }]);
+  i.value = ""; hakenZeigen(); i.focus();
+});
+function modus(m) { if (m === "auto" || !m) delete document.documentElement.dataset.modus; else document.documentElement.dataset.modus = m; }
+
+/* ---------- Abgleich der gemeinsamen Haken ---------- */
+function hakenZeigen() {
+  const o = $("#offen"), a = $("#abgleich"), aktiv = document.activeElement?.dataset?.id;
+  document.querySelectorAll("ul[data-schluessel]").forEach(u => {
+    if (u.querySelector("form.aendern input:focus")) return;                         // gerade wird getippt
+    const neu = document.createElement("ul"); neu.innerHTML = hakenInnen(u.dataset.schluessel);
+    const bild = x => [...x.children].map(li => { const c = li.querySelector("[data-haken]"); return c ? c.dataset.id + (x === neu ? c.defaultChecked : c.checked) + li.textContent : "x" + li.textContent; }).join();
+    if (bild(neu) !== bild(u)) { u.replaceChildren(...neu.childNodes); if (aktiv) [...u.querySelectorAll("input")].find(c => c.dataset.id === aktiv)?.focus(); }
+  });
+  const G = $("#geld"); if (G) { const neu = geldInnen(); if (G.dataset.bild !== neu) { const name = d => d.dataset.name, auf = [...G.querySelectorAll("details[open]")].map(name); G.innerHTML = neu; G.dataset.bild = neu; G.querySelectorAll("details").forEach(d => { d.open = auf.includes(name(d)); }); } const F = $("#buch-folge"); if (F) F.innerHTML = buchFolge(); $("#schuld").innerHTML = schuldInnen(); }
+  document.querySelectorAll("[data-tun]").forEach(x => { const neu = listenTun(x.dataset.tun); if (x.dataset.bild !== neu) { const auf = x.querySelector("details")?.open; x.innerHTML = neu; x.dataset.bild = neu; if (auf && x.querySelector("details")) x.querySelector("details").open = true; } });
+  document.querySelectorAll("[data-zahl]").forEach(z => { z.textContent = zahlText(z.dataset.zahl); });
+  familieZeigen();
+  if (o) o.textContent = offeneAufgaben();
+  if ($("#gepackt")) $("#gepackt").textContent = packStand();
+  if (a && a.textContent !== ABGLEICH[abgleichStand]) a.textContent = ABGLEICH[abgleichStand];
+}
+const gleich = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const gueltig = o => Object.fromEntries(Object.entries(o || {}).filter(([, e]) => Array.isArray(e) && typeof e[1] === "number"));
+/* Die Ablage bekommt nur Verschlüsseltes zu sehen */
+const zu64 = u => { let s = ""; u.forEach(x => { s += String.fromCharCode(x); }); return btoa(s); };
+const ablageSchluessel = A => crypto.subtle.importKey("raw", b64(A.geheim), "AES-GCM", false, ["encrypt", "decrypt"]);
+async function einpacken(A, o) { const iv = crypto.getRandomValues(new Uint8Array(12)); return btoa(JSON.stringify({ iv: zu64(iv), daten: zu64(new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await ablageSchluessel(A), new TextEncoder().encode(JSON.stringify(o))))) })); }
+const auspacken = async (A, s) => gueltig(await oeffnen(await ablageSchluessel(A), JSON.parse(atob(s.replace(/\s/g, "")))));
+const juenger = (a, b) => !a ? b : !b ? a : a[1] !== b[1] ? (a[1] > b[1] ? a : b) : a[0] >= b[0] ? a : b;
+let laeuft = false, nochmal = false, wecker = 0;
+const abgleichBald = () => { clearTimeout(wecker); wecker = setTimeout(abgleichen, 400); };
+async function abgleichen() {
+  const A = I && I.abgleich; if (!A) return;
+  if (laeuft) { nochmal = true; return; }
+  laeuft = true;
+  const kopfdaten = { Accept: "application/vnd.github+json", Authorization: "Bearer " + A.marke };
+  const ruf = async (mehr = {}) => { const ab = new AbortController(), t = setTimeout(() => ab.abort(), 12000); try { return await fetch(A.ort, { headers: kopfdaten, cache: "no-store", signal: ab.signal, ...mehr }); } finally { clearTimeout(t); } };
+  try {
+    let fertig = false;
+    for (let v = 0; v < 5 && !fertig; v++) {
+      const r = await ruf(); let fern = {}, sha;
+      if (r.ok) { const j = await r.json(); sha = j.sha; fern = await auspacken(A, j.content).catch(() => ({})); }
+      else if (r.status !== 404) throw new Error("Antwort " + r.status);
+      const hier = geteilt(), neu = {};                            // erst jetzt lesen: vielleicht wurde inzwischen getippt
+      for (const id of new Set([...Object.keys(hier), ...Object.keys(fern)])) neu[id] = juenger(hier[id], fern[id]);
+      const ids = Object.keys(neu);
+      if (ids.some(id => !gleich(neu[id], hier[id]))) speicher.setz("geteilt", neu);
+      if (!ids.some(id => !gleich(neu[id], fern[id]))) { fertig = true; break; }
+      const w = await ruf({ method: "PUT", body: JSON.stringify({ message: "Haken", content: await einpacken(A, neu), ...(sha ? { sha } : {}) }) });
+      if (w.ok) fertig = true;
+      else if (w.status !== 409 && w.status !== 422) throw new Error("Antwort " + w.status);
+      else await new Promise(ok => setTimeout(ok, 300 + Math.random() * 900));   // das andere Handy war schneller: neu holen
+    }
+    abgleichStand = fertig ? "ok" : "fehler";
+  } catch (f) { abgleichStand = /^Antwort/.test(f.message) ? "fehler" : "netz"; }
+  laeuft = false; hakenZeigen(); familieSenden(); fotosSenden();
+  if (nochmal) { nochmal = false; abgleichBald(); }
+}
+function abgleichStarten() {
+  if (!I.abgleich) return;
+  abgleichen();
+  addEventListener("online", abgleichBald); addEventListener("pageshow", abgleichBald);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) abgleichBald(); });
+  setInterval(() => { if (!document.hidden) abgleichen(); }, 30000);
+}
+
+/* ---------- Schloss: AES-GCM, Schlüssel aus dem Passwort (PBKDF2) ---------- */
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const db = () => new Promise((ok, nein) => { const r = indexedDB.open("reisebuch", 1); r.onupgradeneeded = () => r.result.createObjectStore("s"); r.onsuccess = () => ok(r.result); r.onerror = () => nein(r.error); });
+const dbTu = async (art, tu) => { const d = await db(); return new Promise((ok, nein) => { const r = tu(d.transaction("s", art).objectStore("s")); r.onsuccess = () => ok(r.result); r.onerror = () => nein(r.error); }); };
+const schluesselLoeschen = () => dbTu("readwrite", s => s.delete("k")).catch(() => { });
+async function schluesselAus(pw, D) {
+  const roh = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw.normalize("NFC")), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: b64(D.salz), iterations: D.runden }, roh, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+}
+const oeffnen = async (k, D) => JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(D.iv) }, k, b64(D.daten))));
+function schloss(D) {
+  document.body.innerHTML = `<main class="schloss"><h1>Thailand 2027</h1><form><label for="pw">Passwort<input id="pw" type="password" autocomplete="current-password" required></label>
+    <label style="display:flex;gap:12px;align-items:center" class="haken merken"><input id="merken" type="checkbox" checked><span>Auf diesem Gerät angemeldet bleiben</span></label><p class="fehler" role="alert"></p><button class="knopf">Öffnen</button></form></main>`;
+  $("form").addEventListener("submit", async e => {
+    e.preventDefault(); const f = $(".fehler"), k = $(".knopf"); f.textContent = ""; k.disabled = true; k.textContent = "Einen Moment …";
+    try {
+      const s = await schluesselAus($("#pw").value, D); const inhalt = await oeffnen(s, D);
+      if ($("#merken").checked) await dbTu("readwrite", x => x.put(s, "k")).catch(() => { });
+      los(inhalt);
+    } catch { f.textContent = "Das Passwort stimmt nicht."; k.disabled = false; k.textContent = "Öffnen"; $("#pw").select(); }
+  });
+}
+/* Halb ausgefüllte Formulare und offene Fenster gehen nicht durch neues Laden oder Zeichnen verloren */
+const halbfertig = () => !!($("form.buch input[name=b]")?.value || $("form.eintrag input[name=t]")?.value || $(".auswahl :is(img, video)") || nimmtAuf || $("form.aendern") || $("dialog[open]"));
+/* Eine Fassung liegt immer vollständig im Speicher. Gibt es online eine neue, wird sie geladen und die Seite einmal neu geöffnet. */
+function neueFassung() {
+  navigator.storage?.persist?.().catch(() => { });                                    // Anmeldung und Fotos nicht von selbst aufräumen lassen
+  const sw = navigator.serviceWorker; if (!sw) return;
+  let vorher = !!sw.controller, zuletzt = Date.now();
+  sw.addEventListener("controllerchange", () => { const f = document.activeElement; if (vorher && !(f?.matches("input:not([type=checkbox])") && f.value) && !halbfertig()) location.reload(); vorher = true; });
+  sw.register("sw.js", { updateViaCache: "none" }).then(r => document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && Date.now() - zuletzt > 600000) { zuletzt = Date.now(); r.update().catch(() => { }); }
+  })).catch(() => { });
+}
+function los(inhalt) { I = inhalt; document.title = inhalt.meta.titel + " " + inhalt.meta.jahr; addEventListener("hashchange", zeigen); zeigen(); if (I.familie) schlangeLesen().then(familieZeigen); abgleichStarten(); }
+(async () => {
+  modus(speicher.lies("modus"));
+  if (window.VORSCHAU) return los(window.VORSCHAU);
+  neueFassung();
+  let D; try { D = await (await fetch("daten.json", { cache: "no-cache" })).json(); } catch { document.body.innerHTML = '<main class="schloss"><h1>Keine Verbindung</h1><p>Die Seite wurde auf diesem Gerät noch nicht geladen. Bitte einmal mit Internet öffnen.</p></main>'; return; }
+  const k = await dbTu("readonly", s => s.get("k")).catch(() => null);
+  if (k) { const inhalt = await oeffnen(k, D).catch(() => null); if (inhalt) return los(inhalt); }          // passt er nicht, bleibt er liegen: vielleicht war nur die Datei unvollständig
+  schloss(D);
+})();
+
+/* ---------- Videos verkleinern ----------
+   Läuft ganz auf dem Gerät, ohne fremde Bausteine: MP4 oder MOV lesen, Bilder mit WebCodecs auf höchstens 1920 Punkte (Full HD) und 30 Bilder
+   je Sekunde bringen, den Ton (AAC) unverändert übernehmen, neue MP4 schreiben. Ort und Aufnahmedaten fallen dabei weg.
+   Nur Funktionen, keine Konstanten auf oberster Ebene: Diese Datei hängt bauen.py hinten an app.js an. */
+function videoFehler(t) { const f = new Error(t); f.klar = true; return f; }        // klar: Der Text ist für uns geschrieben und wird angezeigt
+
+/* Inhaltsverzeichnis einer MP4/MOV lesen. Die Datei selbst bleibt auf dem Gerät liegen, geholt werden nur die nötigen Stücke. */
+async function mp4Lesen(datei) {
+  const stueck = async (a, b) => new DataView(await datei.slice(a, b).arrayBuffer()), typ = (v, i) => String.fromCharCode(v.getUint8(i), v.getUint8(i + 1), v.getUint8(i + 2), v.getUint8(i + 3));
+  let M = null;
+  for (let o = 0; o + 8 <= datei.size && !M;) {
+    const k = await stueck(o, Math.min(o + 16, datei.size)); let n = k.getUint32(0), kopf = 8;
+    if (n === 1) { n = Number(k.getBigUint64(8)); kopf = 16; } else if (n === 0) n = datei.size - o;
+    if (n < kopf) break;
+    if (typ(k, 4) === "moov") M = await stueck(o + kopf, o + n);
+    o += n;
+  }
+  if (!M) throw new Error("kein MP4");
+  const u32 = i => M.getUint32(i), i32 = i => M.getInt32(i), u64 = i => Number(M.getBigUint64(i));
+  const kinder = (a, b) => { const l = []; while (a + 8 <= b) { let n = u32(a), k = 8; if (n === 1) { n = u64(a + 8); k = 16; } else if (n === 0) n = b - a; if (n < k || a + n > b) break; l.push({ t: typ(M, a + 4), a: a + k, b: a + n, von: a }); a += n; } return l; };
+  const such = (l, ...weg) => { let x; for (const t of weg) { x = l.find(k => k.t === t); if (!x) return null; l = kinder(x.a, x.b); } return x; };
+  const oben = kinder(0, M.byteLength), mvhd = such(oben, "mvhd"), filmTakt = u32(mvhd.a + (M.getUint8(mvhd.a) ? 20 : 12));
+  const spuren = oben.filter(k => k.t === "trak").map(k => {
+    const l = kinder(k.a, k.b), tkhd = such(l, "tkhd"), mdhd = such(l, "mdia", "mdhd"), hdlr = such(l, "mdia", "hdlr"), stbl = such(l, "mdia", "minf", "stbl"); if (!stbl || !hdlr || !mdhd || !["vide", "soun"].includes(typ(M, hdlr.a + 8))) return null;
+    const T = kinder(stbl.a, stbl.b), tab = t => T.find(x => x.t === t), m = tkhd.a + (M.getUint8(tkhd.a) ? 52 : 40), takt = u32(mdhd.a + (M.getUint8(mdhd.a) ? 20 : 12)), art = typ(M, hdlr.a + 8);
+    const s = { art, takt, drehung: (Math.round(Math.atan2(i32(m + 4), i32(m)) / Math.PI * 2) * 90 + 360) % 360 };
+    /* Zeitverschiebung und Ende aus der Schnittliste. Mehrere Schnitte (selten) werden nicht nachgebildet. */
+    let leer = 0; const el = such(l, "edts", "elst"), schnitte = [];
+    if (el) { const v = M.getUint8(el.a), n = u32(el.a + 4), g = v ? 20 : 12; for (let i = 0; i < n; i++) { const o = el.a + 8 + i * g, d = v ? u64(o) : u32(o), z = v ? Number(M.getBigInt64(o + 8)) : i32(o + 4); if (z < 0) leer += d; else schnitte.push([d, z]); } }
+    s.start = leer / filmTakt - (schnitte.length === 1 ? schnitte[0][1] / takt : 0); s.ende = schnitte.length === 1 && schnitte[0][0] ? (leer + schnitte[0][0]) / filmTakt : Infinity;
+    const e = tab("stsd").a + 8, codec = typ(M, e + 4), eb = e + u32(e);
+    if (art === "vide") {
+      s.b = M.getUint16(e + 32); s.h = M.getUint16(e + 34); const innen = kinder(e + 86, eb), avc = innen.find(x => x.t === "avcC"), hvc = innen.find(x => x.t === "hvcC"), hex = n => n.toString(16).padStart(2, "0"), c = avc || hvc;
+      if (avc) s.codec = "avc1." + hex(M.getUint8(avc.a + 1)) + hex(M.getUint8(avc.a + 2)) + hex(M.getUint8(avc.a + 3));
+      if (hvc) {
+        const p = M.getUint8(hvc.a + 1); let r = u32(hvc.a + 2), um = 0; for (let i = 0; i < 32; i++) { um = (um << 1 | r & 1) >>> 0; r >>>= 1; }
+        const g = []; for (let i = 0; i < 6; i++) g.push(M.getUint8(hvc.a + 6 + i)); while (g.length && !g.at(-1)) g.pop();
+        s.codec = `hvc1.${["", "A", "B", "C"][p >> 6]}${p & 31}.${um.toString(16).toUpperCase()}.${p & 32 ? "H" : "L"}${M.getUint8(hvc.a + 12)}${g.map(x => "." + x.toString(16).toUpperCase()).join("")}`;
+      }
+      if (c) s.beschreibung = new Uint8Array(M.buffer.slice(M.byteOffset + c.a, M.byteOffset + c.b));
+    } else if (art === "soun" && codec === "mp4a") {
+      const v = M.getUint16(e + 16), innen = kinder(e + [36, 52, 72][v], eb), wave = innen.find(x => x.t === "wave"), es = innen.find(x => x.t === "esds") || wave && kinder(wave.a, wave.b).find(x => x.t === "esds");
+      s.kanaele = v === 2 ? 2 : M.getUint16(e + 24); s.rate = v === 2 ? takt : M.getUint16(e + 32); if (es) s.esds = new Uint8Array(M.buffer.slice(M.byteOffset + es.a, M.byteOffset + es.b));
+    }
+    /* Wo liegt welches Bild, wann ist es dran */
+    const sz = tab("stsz"), fest = u32(sz.a + 4), n = u32(sz.a + 8), P = Array.from({ length: n }, (_, i) => ({ n: fest || u32(sz.a + 12 + i * 4), k: false }));
+    const co = tab("stco") || tab("co64"), lang = co.t === "co64", nk = u32(co.a + 4), sc = tab("stsc"), ns = u32(sc.a + 4);
+    for (let q = 0, i = 0, j = 0; q < nk && i < n; q++) { while (j + 1 < ns && u32(sc.a + 8 + (j + 1) * 12) <= q + 1) j++; let o = lang ? u64(co.a + 8 + q * 8) : u32(co.a + 8 + q * 4); for (let z = u32(sc.a + 12 + j * 12); z > 0 && i < n; z--, i++) { P[i].o = o; o += P[i].n; } }
+    const lauf = (t, setz) => { const x = tab(t); if (!x) return; let i = 0; for (let q = 0, m = u32(x.a + 4); q < m; q++) for (let z = u32(x.a + 8 + q * 8); z > 0 && i < n; z--) setz(P[i++], x.a + 12 + q * 8); };
+    let zeit = 0; lauf("stts", (p, o) => { p.dts = p.pts = zeit; zeit += p.d = u32(o); }); lauf("ctts", (p, o) => { p.pts += i32(o); });
+    const ss = tab("stss"); if (ss) for (let i = 0, m = u32(ss.a + 4); i < m; i++) P[u32(ss.a + 8 + i * 4) - 1].k = true; else P.forEach(p => { p.k = true; });
+    s.proben = P.filter(p => p.o !== undefined && p.d !== undefined); s.dauer = zeit / takt; return s;
+  }).filter(Boolean);
+  let block = null, ab = 0;                                                         // immer ein paar MB auf einmal holen, einzelne Bilder wären zu langsam
+  const holen = async p => { if (!block || p.o < ab || p.o + p.n > ab + block.length) { ab = p.o; block = new Uint8Array(await datei.slice(ab, ab + Math.max(p.n, 4e6)).arrayBuffer()); } return block.slice(p.o - ab, p.o - ab + p.n); };
+  return { bild: spuren.find(s => s.art === "vide" && s.codec), ton: spuren.find(s => s.art === "soun" && s.esds), holen };
+}
+
+/* Fertige Bilder und Töne in eine neue MP4 packen, das Verzeichnis steht vorn */
+function mp4Schreiben({ b, h, avcC, bilder, ton, dauer }) {
+  const w32 = n => [n >>> 24 & 255, n >>> 16 & 255, n >>> 8 & 255, n & 255], w16 = n => [n >> 8 & 255, n & 255], nul = n => new Array(n).fill(0), wort = s => [...s].map(c => c.charCodeAt(0));
+  const kette = l => { const r = new Uint8Array(l.reduce((s, x) => s + x.length, 0)); let i = 0; for (const x of l) { r.set(x, i); i += x.length; } return r; };
+  const kiste = (t, ...l) => { const i = kette(l); return kette([w32(i.length + 8), wort(t), i]); }, liste = l => kette([nul(4), w32(l.length), ...l]);
+  const TAKT = 90000, FILM = 1000, matrix = [0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000].flatMap(w32), lang = Math.round(dauer * FILM), t0 = Math.min(...bilder.map(x => x.t));
+  const pts = bilder.map(x => Math.round((x.t - t0) * .09)), dts = [...pts].sort((x, y) => x - y), ende = Math.max(dts.at(-1) + 3000, Math.round(dauer * TAKT));
+  const spuren = [{ takt: TAKT, art: "vide", P: bilder.map((x, i) => ({ daten: x.daten, k: x.k, d: (dts[i + 1] ?? ende) - dts[i], c: pts[i] - dts[i], s: dts[i] / TAKT })) }];
+  if (ton) spuren.push({ takt: ton.takt, art: "soun", start: ton.start, P: ton.P });
+  /* Je Sekunde ein Stück Bild und ein Stück Ton, damit beim Abspielen nicht gesprungen werden muss */
+  const folge = []; spuren.forEach((s, i) => { let letzte = -1; s.stuecke = []; s.P.forEach(p => { const z = Math.max(0, Math.floor(p.s)); if (z !== letzte) { letzte = z; const c = { z, i, P: [] }; s.stuecke.push(c); folge.push(c); } s.stuecke.at(-1).P.push(p); }); });
+  folge.sort((x, y) => x.z - y.z || x.i - y.i); let o = 0; for (const c of folge) { c.o = o; for (const p of c.P) o += p.daten.length; }
+  const lauf = l => { const r = []; for (const x of l) { if (r.length && r.at(-1)[1] === x) r.at(-1)[0]++; else r.push([1, x]); } return liste(r.map(([n, x]) => [...w32(n), ...w32(x)])); };
+  const spur = (s, i, basis) => {
+    const v = s.art === "vide", mitte = s.P.reduce((x, p) => x + p.d, 0), sc = []; s.stuecke.forEach((c, q) => { if (!sc.length || sc.at(-1)[1] !== c.P.length) sc.push([q + 1, c.P.length]); });
+    const eintrag = v ? kiste("avc1", nul(6), w16(1), nul(16), w16(b), w16(h), w32(0x480000), w32(0x480000), nul(4), w16(1), nul(32), w16(24), w16(65535), kiste("avcC", avcC)) : kiste("mp4a", nul(6), w16(1), nul(8), w16(ton.kanaele), w16(16), nul(4), w16(ton.rate), w16(0), kiste("esds", ton.esds));
+    const start = s.start || 0, schnitt = start < 0 ? [[lang, Math.round(-start * s.takt)]] : start > 0 ? [[Math.round(start * FILM), -1], [Math.max(0, lang - Math.round(start * FILM)), 0]] : null;
+    return kiste("trak", kiste("tkhd", w32(7), nul(8), w32(i + 1), nul(4), w32(lang), nul(12), w16(v ? 0 : 256), nul(2), matrix, w32(v ? b * 65536 : 0), w32(v ? h * 65536 : 0)),
+      ...(schnitt ? [kiste("edts", kiste("elst", liste(schnitt.map(([d, z]) => [...w32(d), ...w32(z), 0, 1, 0, 0]))))] : []),
+      kiste("mdia", kiste("mdhd", nul(12), w32(s.takt), w32(mitte), w16(0x55c4), nul(2)), kiste("hdlr", nul(8), wort(s.art), nul(13)),
+        kiste("minf", v ? kiste("vmhd", w32(1), nul(8)) : kiste("smhd", nul(8)), kiste("dinf", kiste("dref", liste([kiste("url ", w32(1))]))),
+          kiste("stbl", kiste("stsd", liste([eintrag])), kiste("stts", lauf(s.P.map(p => p.d))), ...(s.P.some(p => p.c) ? [kiste("ctts", (l => { l[0] = 1; return l; })(lauf(s.P.map(p => p.c))))] : []),
+            kiste("stsc", liste(sc.map(([q, n]) => [...w32(q), ...w32(n), ...w32(1)]))), kiste("stsz", nul(8), w32(s.P.length), s.P.flatMap(p => w32(p.daten.length))), kiste("stco", liste(s.stuecke.map(c => w32(basis + c.o)))),
+            ...(v ? [kiste("stss", liste(s.P.flatMap((p, q) => p.k ? [w32(q + 1)] : [])))] : [])))));
+  };
+  const kopf = kiste("ftyp", wort("isom"), w32(512), wort("isomiso2avc1mp41")), moov = basis => kiste("moov", kiste("mvhd", nul(12), w32(FILM), w32(lang), w32(65536), w16(256), nul(10), matrix, nul(24), w32(spuren.length + 1)), ...spuren.map((s, i) => spur(s, i, basis)));
+  return kette([kopf, moov(kopf.length + moov(0).length + 8), w32(o + 8), wort("mdat"), ...folge.flatMap(c => c.P.map(p => p.daten))]);
+}
+
+/* Standbild für die Übersicht aus einem Video, das der Browser selbst abspielen kann (nur für den Notweg) */
+async function videoBild(datei) {
+  const v = document.createElement("video"), a = URL.createObjectURL(datei); v.muted = true; v.playsInline = true; v.preload = "auto";
+  try {
+    const warte = (t, los) => new Promise((ok, nein) => { const z = setTimeout(() => nein(new Error("Bild")), 15000); v.addEventListener(t, () => { clearTimeout(z); ok(); }, { once: true }); v.addEventListener("error", () => { clearTimeout(z); nein(new Error("Bild")); }, { once: true }); los(); });
+    await warte("loadeddata", () => { v.src = a; v.play().catch(() => { }); }); v.pause(); await warte("seeked", () => { v.currentTime = Math.min(.5, v.duration / 3); });
+    const f = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight)), c = document.createElement("canvas"); c.width = Math.round(v.videoWidth * f); c.height = Math.round(v.videoHeight * f); c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+    return { sekunden: v.duration, bild: await new Promise((ok, nein) => c.toBlob(x => x ? ok(x) : nein(new Error("Bild")), "image/jpeg", .8)) };
+  } finally { v.removeAttribute("src"); v.load(); URL.revokeObjectURL(a); }
+}
+
+/* Manche Geräte melden eine Verdichtungsart als möglich und liefern dann nichts. Deshalb jede kurz mit 24 Bildern ausprobieren (der Simulator stockt erst nach vier). */
+async function schreiberFinden(b, h) {
+  for (const [codec, latencyMode] of [["avc1.640028", "quality"], ["avc1.4d0028", "quality"], ["avc1.42e028", "quality"], ["avc1.42e028", "realtime"]]) {
+    const k = { codec, width: b, height: h, bitrate: Math.round(b * h * 2.7), framerate: 30, latencyMode, avc: { format: "avc" } }; let n = 0, E = null;
+    try {
+      if (!(await VideoEncoder.isConfigSupported(k)).supported) continue;
+      E = new VideoEncoder({ output: () => { n++; }, error: () => { } }); E.configure(k); const c = document.createElement("canvas"); c.width = b; c.height = h; const z = c.getContext("2d");
+      for (let i = 0; i < 24; i++) { z.fillStyle = `hsl(${i * 15},70%,50%)`; z.fillRect(0, 0, b, h); const v = new VideoFrame(c, { timestamp: i * 33333 }); E.encode(v, { keyFrame: !i }); v.close(); }
+      await Promise.race([E.flush(), new Promise(ok => setTimeout(ok, 2500))]); if (n >= 20) return k;
+    } catch { /* nächste Art */ } finally { if (E && E.state !== "closed") E.close(); }
+  }
+  throw new Error("Format");
+}
+async function videoWandeln(datei, melde, HOECHSTENS) {
+  const F = await mp4Lesen(datei), V = F.bild; if (!V || !V.proben.length) throw new Error("kein Bild");
+  const dauer = Math.min(V.dauer + Math.min(0, V.start), V.ende); if (dauer > HOECHSTENS + 1) throw videoFehler(`Das Video dauert ${videoZeit(dauer)} Minuten, möglich sind ${videoZeit(HOECHSTENS)}. Bitte in der Fotos-App kürzen und noch einmal wählen.`);
+  const quer = V.drehung % 180 === 0, qb = quer ? V.b : V.h, qh = quer ? V.h : V.b, mass = k => { const f = Math.min(1, k / Math.max(qb, qh)); return [Math.round(qb * f / 2) * 2, Math.round(qh * f / 2) * 2]; }; let [B, H] = mass(1920);
+  const lesen = { codec: V.codec, codedWidth: V.b, codedHeight: V.h, description: V.beschreibung }; if (!(await VideoDecoder.isConfigSupported(lesen)).supported) throw new Error("Format");
+  const schreiben = await schreiberFinden(B, H).catch(() => { [B, H] = mass(1280); return schreiberFinden(B, H); });      // Full HD, sonst die kleinere Fassung
+  const neu = f => { const c = document.createElement("canvas"); c.width = Math.round(B * f); c.height = Math.round(H * f); return c; }, flaeche = neu(1), z = flaeche.getContext("2d", { alpha: false }), vorn = neu(Math.min(1, 1280 / Math.max(B, H))), bilder = []; let avcC = null, fehler = null, letztes = -1e9, schluessel = -1e9, vornDa = false;
+  const E = new VideoEncoder({ output: (s, m) => { if (m?.decoderConfig?.description && !avcC) { const d = m.decoderConfig.description; avcC = new Uint8Array(ArrayBuffer.isView(d) ? d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) : d.slice(0)); } const daten = new Uint8Array(s.byteLength); s.copyTo(daten); bilder.push({ t: s.timestamp, k: s.type === "key", daten }); }, error: e => { fehler = e; } });
+  const D = new VideoDecoder({ output: b => {
+    try {
+      const t = b.timestamp; if (fehler || t < 0 || t >= dauer * 1e6 || t < letztes + 29300) return; letztes = t;        // höchstens 30 Bilder je Sekunde
+      z.setTransform(1, 0, 0, 1, 0, 0); z.translate(B / 2, H / 2); z.rotate(V.drehung * Math.PI / 180); const br = quer ? B : H, ho = quer ? H : B; z.drawImage(b, -br / 2, -ho / 2, br, ho);
+      if (!vornDa) { vorn.getContext("2d").drawImage(flaeche, 0, 0, vorn.width, vorn.height); vornDa = t >= Math.min(5e5, dauer * 3e5); }
+      const n = new VideoFrame(flaeche, { timestamp: t }), k = t >= schluessel + 2e6; if (k) schluessel = t; E.encode(n, { keyFrame: k }); n.close();
+    } catch (e) { fehler = fehler || e; } finally { b.close(); }
+  }, error: e => { fehler = e; } });
+  const pause = () => new Promise(ok => setTimeout(ok, 4));
+  try {
+    E.configure(schreiben); D.configure(lesen); let i = 0;
+    for (const p of V.proben) {
+      const t = p.pts / V.takt + V.start; if (p.dts / V.takt + V.start > dauer + 1) break;
+      const daten = await F.holen(p); let ab = performance.now(), stand = D.decodeQueueSize + E.encodeQueueSize;
+      while (!fehler && (D.decodeQueueSize > 8 || E.encodeQueueSize > 8)) { await pause(); const n = D.decodeQueueSize + E.encodeQueueSize; if (n !== stand || document.hidden) { stand = n; ab = performance.now(); } else if (performance.now() - ab > 20000) throw new Error("hängt"); }
+      if (fehler) throw fehler;
+      D.decode(new EncodedVideoChunk({ type: p.k ? "key" : "delta", timestamp: Math.round(t * 1e6), data: daten })); if (++i % 15 === 0) melde?.(Math.min(99, Math.round(i / V.proben.length * 100)));
+    }
+    await D.flush(); await E.flush(); if (fehler) throw fehler; if (!bilder.length || !avcC) throw new Error("leer");
+  } finally { for (const x of [D, E]) if (x.state !== "closed") x.close(); }
+  let ton = null; const A = F.ton;
+  if (A) {
+    const wann = p => p.dts / A.takt + A.start, wahl = A.proben.filter(p => wann(p) + p.d / A.takt > -.05 && wann(p) < Math.min(dauer, A.ende)), P = [];
+    for (const p of wahl) P.push({ daten: await F.holen(p), d: p.d, c: 0, s: wann(p), k: true });
+    if (P.length) ton = { ...A, start: P[0].s, P };
+  }
+  return { daten: mp4Schreiben({ b: B, h: H, avcC, bilder, ton, dauer }), sekunden: dauer, bild: await new Promise((ok, nein) => vorn.toBlob(x => x ? ok(x) : nein(new Error("Bild")), "image/jpeg", .8)) };
+}
+/* Der eine Einstieg: verkleinern, und wenn das auf diesem Gerät nicht geht, ein kleines Video so nehmen, wie es ist */
+async function videoKlein(datei, melde) {
+  const HOECHSTENS = 120, wach = await navigator.wakeLock?.request("screen").catch(() => null);
+  try { return await videoWandeln(datei, melde, HOECHSTENS); }
+  catch (e) {
+    if (e.klar) throw e; if (datei.size > 40e6) throw videoFehler("Dieses Video lässt sich hier nicht verkleinern und ist zu groß. Bitte in der Fotos-App kürzen und noch einmal wählen.");
+    const b = await videoBild(datei).catch(() => { throw videoFehler("Dieses Video lässt sich hier nicht öffnen."); });
+    if (b.sekunden > HOECHSTENS + 1) throw videoFehler(`Das Video dauert ${videoZeit(b.sekunden)} Minuten, möglich sind ${videoZeit(HOECHSTENS)}. Bitte in der Fotos-App kürzen und noch einmal wählen.`);
+    return { ...b, daten: new Uint8Array(await datei.arrayBuffer()) };
+  } finally { wach?.release().catch(() => { }); }
+}
