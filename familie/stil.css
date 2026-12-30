@@ -377,6 +377,40 @@ a.ticket small{font-size:11px;font-weight:700;letter-spacing:.04em;padding:1px 5
 .daumen{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.700;stroke-linejoin:round;flex:none}
 #familie .fotos .gefaellt{display:flex;align-items:center;gap:4px;color:var(--gut)}
 .gefaellt .daumen{width:15px;height:15px;stroke-width:2}
+/* Lebendige Karte: immer nur eine Sache pulsiert */
+#leben{cursor:pointer;transition:transform .8s linear}
+#leben[hidden],.lage[hidden]{display:none}
+#leben .puls{fill:#ff3b30;transform-box:fill-box;transform-origin:center;animation:puls 2.4s ease-out infinite}
+#leben .knopf{fill:#fff;stroke:#ff3b30;stroke-width:4}
+#leben .punkt{display:none;fill:#ff3b30;stroke:#fff;stroke-width:4}
+#leben .bild{transform-box:fill-box;transform-origin:center}
+#leben .zeichen{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;font-weight:400}
+#leben.nurpunkt .bild{display:none}#leben.nurpunkt .punkt{display:block}
+#leben.nurpunkt .puls{r:22px}
+#leben.faehrt .bild{animation:schaukeln 2.2s ease-in-out infinite}
+#leben[data-art=musik] .bild,#leben[data-art=party] .bild{animation:wippen .94s ease-in-out infinite}
+#leben .spruch{opacity:0;pointer-events:none}#leben .spruch rect{fill:#fff}#leben .spruch text{fill:#0b2027;font-weight:700}
+#leben.sagt .spruch{animation:spruch 2.8s ease both}
+@keyframes puls{from{transform:scale(.9);opacity:.6}to{transform:scale(1.9);opacity:0}}
+@keyframes schaukeln{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(7deg)}}
+@keyframes wippen{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes spruch{0%{opacity:0;transform:translateY(8px)}10%,80%{opacity:1;transform:none}100%{opacity:0}}
+.ortname{transition:transform .3s ease-out}
+.ortpunkt{transform-box:fill-box;transform-origin:center}
+.landkarte.winkt .ortpunkt{animation:ortwink .62s calc(.55s + var(--n)*.13s) cubic-bezier(.3,.7,.3,1)}
+@keyframes ortwink{40%{transform:scale(1.55)}70%{transform:scale(.92)}}
+.landkarte a:active .ortpunkt{transform:scale(1.35)}
+.etappenweg.kommt{stroke-dasharray:1 12;opacity:.75}
+.lage{margin:12px 0 0;padding:10px 16px;background:var(--flaeche);border:1px solid var(--linie);border-radius:12px;font-size:18px;line-height:1.35}
+.lage b{display:block}.lage .klein{display:block}
+@media (prefers-reduced-motion:reduce){#leben *,.landkarte.winkt .ortpunkt{animation:none!important}#leben .puls{opacity:.35}#leben.sagt .spruch{opacity:1}}
+/* Fankurve */
+.fans{list-style:none;margin:0;padding:0;border-top:1px solid var(--linie)}
+.fan{display:grid;grid-template-columns:44px 1fr;gap:0 12px;padding:14px 0;border-bottom:1px solid var(--linie)}
+.fan .platz{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 19px/1 var(--schmal);background:var(--linie);color:var(--tinte)}
+.fan .p1{background:#f2bd3d;color:#3d2a00}.fan .p2{background:#c3ced4;color:#1d2a30}.fan .p3{background:#d99a68;color:#3a1c06}
+.fan p{margin:4px 0 0}.orden{font:600 15px/1.3 var(--schrift);color:var(--tinte2);white-space:nowrap}
+.minibalken{height:9px;margin:7px 0 0;border-radius:5px;background:var(--linie);overflow:hidden}.minibalken i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,#b5320b,#ff9d1e)}
 
 /* ---------- Familien-App: gleiche Schriftgrößen wie in der ersten App ---------- */
 .kopf .ueber{margin:0 0 4px}
@@ -472,3 +506,50 @@ a.ticket small{font-size:11px;font-weight:700;letter-spacing:.04em;padding:1px 5
 .bescheid .link{display:block;margin:6px auto -6px;min-height:44px}
 .bescheid-zeile{margin-top:26px}
 @media (min-width:900px){.leiste a{position:relative}.leiste .sym{position:static;margin:0}.leiste .sym i{left:auto;right:6px;top:50%;margin-top:-10px}}
+/* Startseite: was gerade passiert */
+.gerade{display:flex;align-items:center;gap:14px;margin:18px 0 0;padding:12px 16px;background:var(--flaeche);border:1px solid var(--linie);border-radius:14px;color:inherit;text-decoration:none}
+.gerade .gross-bild{flex:none;width:46px;height:46px;display:flex;align-items:center;justify-content:center;font-size:32px;line-height:1}
+.gerade .gross-bild i{width:18px;height:18px;border-radius:50%;background:#ff3b30;box-shadow:0 0 0 6px rgba(255,59,48,.22)}
+.gerade .mitte{min-width:0}.gerade b{display:block;font:700 20px/1.2 var(--schmal)}.gerade small{display:block;font-size:15px;line-height:1.35;color:var(--tinte2)}
+/* Reisefieber: immer auf dunklem Grund, sonst leuchtet kein Feuer */
+.fieber{display:block;margin:12px 0 0;padding:14px 18px 16px;border-radius:14px;background:#0a1d24;border:1px solid #1d3942;color:#f3f8f7;text-decoration:none}
+.fieber.still{margin-top:22px}
+.fieber .oben{display:flex;justify-content:space-between;align-items:baseline}.fieber .oben b{font:700 20px/1.2 var(--schmal)}
+.fieber small{color:#a9c0c4;font-size:15px;line-height:1.4}
+.fieber .unten b{display:block;font:700 19px/1.25 var(--schmal)}.fieber .unten small{display:block}
+.glut{position:relative;margin:2px 0 12px}
+.glut canvas{display:block;width:calc(100% + 32px);margin:0 -16px;height:62px}
+.davor{font-style:normal;margin-right:7px}.glut.hoch canvas{height:96px}
+.marken{position:relative;height:36px;margin-top:5px}
+.marken span{position:absolute;top:0;width:34px;height:34px;margin-left:-17px;display:flex;align-items:center;justify-content:center;border-radius:50%}
+.marken span:first-child{margin-left:-20px}.marken span:last-child{margin-left:-32px}
+.marken i{font-style:normal;font-size:19px;line-height:1;display:flex}
+.marken .da{background:#ffb13b;box-shadow:0 0 0 3px rgba(255,177,59,.25)}
+.marken .zu{background:#17323b;color:#7f9aa0}
+.marken svg,.orden-liste svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2}
+.orden-liste{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 8px;text-align:center}
+.orden-liste i{font-style:normal;width:64px;height:64px;margin:0 auto 7px;display:flex;align-items:center;justify-content:center;border-radius:50%;font-size:33px}
+.orden-liste svg{width:22px;height:22px}
+.orden-liste .da i{background:linear-gradient(160deg,#ffe08a,#f59b23);box-shadow:0 3px 10px rgba(245,155,35,.35)}
+.orden-liste .zu i{background:var(--flaeche);border:1px dashed var(--linie);color:var(--tinte2)}
+.orden-liste b{display:block;font:700 17px/1.2 var(--schmal)}.orden-liste .zu b{color:var(--tinte2)}.orden-liste small{color:var(--tinte2);font-size:14px}
+/* Siegertreppchen */
+.podest{display:flex;align-items:flex-end;justify-content:center;gap:7px;height:226px;margin:10px auto 0;max-width:360px;padding:0 6px;border-bottom:3px solid var(--linie)}
+.stufe{position:relative;flex:1;display:flex;flex-direction:column;align-items:center}
+.stufe .block{width:100%;border-radius:12px 12px 0 0;display:flex;justify-content:center;padding-top:12px;font:700 34px/1 var(--schmal);color:rgba(20,25,30,.62)}
+.s1 .block{height:128px;background:linear-gradient(180deg,#ffe28a,#e5a41b)}.s2 .block{height:94px;background:linear-gradient(180deg,#f3f6f8,#a3b1b9)}.s3 .block{height:66px;background:linear-gradient(180deg,#f2c096,#b26a36)}
+.stufe .wer{width:50px;height:50px;margin-bottom:8px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--linie);color:var(--tinte2)}
+.stufe .wer svg{width:28px;height:28px;fill:currentColor}
+.stufe:not(.ich) .block{filter:saturate(.55) opacity(.75)}.stufe.leer .block{filter:grayscale(1) opacity(.3)}
+.stufe.ich .wer{width:60px;height:60px;background:#ff5a1f;color:#fff;font:700 21px/1 var(--schmal);box-shadow:0 0 0 5px rgba(255,90,31,.25);animation:hopsen 2.6s ease-in-out infinite}
+.stufe .krone{position:absolute;top:-30px;font-size:27px;line-height:1}
+@keyframes hopsen{0%,70%,100%{transform:none}80%{transform:translateY(-9px)}90%{transform:translateY(0)}95%{transform:translateY(-3px)}}
+.mitte-text{text-align:center;margin:14px 0 0}.mitte-text b{display:block;font:700 21px/1.25 var(--schmal)}.mitte-text span{display:block}
+/* Daumen direkt auf dem Foto */
+.fotos figure{position:relative}
+.fotos .magklein{position:absolute;left:0;top:auto;width:46px;height:46px;margin-top:-46px;padding:0;aspect-ratio:auto;border-radius:0;background:none;color:#fff;display:flex;align-items:center;justify-content:center;overflow:visible}
+.magklein .daumen{width:32px;height:32px;padding:6px;border-radius:50%;background:rgba(0,0,0,.45);stroke-width:2}
+.magklein[aria-pressed=true] .daumen{background:#ff5a1f;animation:plopp .35s ease-out}
+.magklein[aria-pressed=true] .daumen path{fill:currentColor;fill-opacity:.35}
+@keyframes plopp{0%{transform:scale(.6)}60%{transform:scale(1.25)}100%{transform:none}}
+@media (prefers-reduced-motion:reduce){.stufe.ich .wer,.magklein .daumen{animation:none!important}}
