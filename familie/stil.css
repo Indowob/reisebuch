@@ -106,6 +106,7 @@ dd{margin:0;min-width:0}
 .tagzeile{margin:12px 0 0}
 .filter button,.wahl button{flex:none;border:1px solid var(--linie);background:var(--flaeche);border-radius:22px;padding:0 16px;min-height:44px;cursor:pointer}
 .filter button[aria-pressed=true],.wahl button[aria-pressed=true]{background:var(--tinte);color:var(--grund);border-color:var(--tinte)}
+.rubriken{border-top:1px solid var(--linie);margin-top:10px}
 .wahl{display:flex;flex-wrap:wrap;gap:8px}
 /* Aufklappbare Zeilen: erst die Übersicht, Einzelheiten beim Antippen */
 .reihe{display:block;border-top:0;border-bottom:1px solid var(--linie)}
@@ -196,7 +197,9 @@ details:last-of-type{border-bottom:1px solid var(--linie)}
 summary{cursor:pointer;padding:12px 0;min-height:48px;font:700 20px/1.25 var(--schmal);list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px}
 summary::-webkit-details-marker{display:none}
 summary::after{content:"";width:9px;height:9px;border:solid var(--tinte2);border-width:0 2px 2px 0;transform:rotate(45deg);margin:-4px 5px 0 0;flex:none}
-details[open]>summary::after{transform:rotate(225deg);margin-top:4px}
+details[data-klappt]{overflow:hidden}
+summary::after{transition:transform .2s}
+details[open]:not([data-klappt=zu])>summary::after{transform:rotate(225deg);margin-top:4px}
 details .innen{padding:0 0 14px}
 /* Aufgeklapptes ist ein eigenes Feld mit Farbstreifen, damit man Anfang und Ende sieht */
 details[open]:not(.planb,.weggelegt,.rest){background:var(--flaeche);margin:0 -18px;padding:0 18px;box-shadow:inset 5px 0 0 var(--b,var(--wasser))}
@@ -350,6 +353,19 @@ a.ticket small{font-size:11px;font-weight:700;letter-spacing:.04em;padding:1px 5
 .ticketliste{list-style:none;margin:0;padding:0}
 .ticketliste a{display:flex;align-items:center;min-height:44px;padding:4px 0;font-weight:400}
 .ticketliste a span{flex:1}
+/* Ruhige Seitenwechsel: kurzer Weg, schnell vorbei, die Leiste unten bleibt stehen */
+.leiste{view-transition-name:leiste}
+::view-transition-group(*){animation-duration:.27s}
+::view-transition-old(root){animation:geht .07s linear both}
+::view-transition-new(root){animation:kommt .22s cubic-bezier(.2,.7,.3,1) .05s both}
+::view-transition-old(leiste){display:none}
+::view-transition-new(leiste){animation:none}
+[data-weg=vor]{--weg:26px}[data-weg=zurueck]{--weg:-26px}[data-weg=wechsel]{--weg:0px}
+@keyframes geht{to{opacity:0}}
+@keyframes kommt{from{opacity:0;transform:translateX(var(--weg,0px))}}
+.daumen{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.700;stroke-linejoin:round;flex:none}
+#familie .fotos .gefaellt{display:flex;align-items:center;gap:4px;color:var(--gut)}
+.gefaellt .daumen{width:15px;height:15px;stroke-width:2}
 
 /* ---------- Familien-App: gleiche Schriftgrößen wie in der ersten App ---------- */
 .kopf .ueber{margin:0 0 4px}
@@ -399,6 +415,10 @@ a.ticket small{font-size:11px;font-weight:700;letter-spacing:.04em;padding:1px 5
 .gross .unter .titel{color:#fff;font:600 20px/1.35 var(--schrift)}
 .gross button{border:0;background:none;color:#fff;font-size:40px;line-height:1;min-width:64px;min-height:60px;cursor:pointer}
 .gross button:disabled{opacity:.25}
+.gross .mag{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:48px;margin-top:12px;padding:0 20px;border:1px solid #5d6b6e;border-radius:24px;font:600 17px/1 var(--schrift)}
+.gross .mag .daumen{width:22px;height:22px}
+.gross .mag[aria-pressed=true]{background:#fff;color:#0b3b47;border-color:#fff}
+.gross .mag[aria-pressed=true] .daumen path{fill:currentColor;fill-opacity:.25}
 .gross .leiste2{display:flex;align-items:center;justify-content:space-between;color:#c9d3d5}
 .gross .zu{position:absolute;top:calc(env(safe-area-inset-top) + 4px);right:4px;text-shadow:0 0 8px #000,0 0 3px #000}
 .notiz{margin:18px 0 0;padding:12px 16px;border-left:4px solid var(--wasser);background:var(--flaeche);border-radius:0 12px 12px 0;font:600 19px/1.4 var(--schrift)}
@@ -411,6 +431,7 @@ a.ticket small{font-size:11px;font-weight:700;letter-spacing:.04em;padding:1px 5
 .etappe h2 a{display:flex;align-items:center;min-height:44px;color:inherit;text-decoration:none}
 .etappe h2 a::after{content:"";width:9px;height:9px;border:solid var(--tinte2);border-width:2px 2px 0 0;transform:rotate(45deg);flex:none;margin:0 4px 0 auto}
 .gruppe-auf{border-top:1px solid var(--linie);margin-top:10px}
+.vorhaben{margin-top:30px}
 .zuklappen{display:block;width:100%;min-height:48px;padding:0;border-top:1px solid var(--linie);text-align:center}
 .tipps{list-style:none;margin:0;padding:0 0 8px}
 .tipps li{padding:12px 0;border-top:1px solid var(--linie)}
