@@ -196,8 +196,11 @@ details:last-of-type{border-bottom:1px solid var(--linie)}
 summary{cursor:pointer;padding:12px 0;min-height:48px;font:700 20px/1.25 var(--schmal);list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px}
 summary::-webkit-details-marker{display:none}
 summary::after{content:"";width:9px;height:9px;border:solid var(--tinte2);border-width:0 2px 2px 0;transform:rotate(45deg);margin:-4px 5px 0 0;flex:none}
-details[open] summary::after{transform:rotate(225deg);margin-top:4px}
+details[open]>summary::after{transform:rotate(225deg);margin-top:4px}
 details .innen{padding:0 0 14px}
+/* Aufgeklapptes ist ein eigenes Feld mit Farbstreifen, damit man Anfang und Ende sieht */
+details[open]:not(.planb,.weggelegt,.rest){background:var(--flaeche);margin:0 -18px;padding:0 18px;box-shadow:inset 5px 0 0 var(--b,var(--wasser))}
+.planb details[open]:not(.planb,.weggelegt,.rest){background:var(--flaeche2);margin:0 -16px;padding:0 16px}
 details.planb{border:1px solid var(--linie);border-radius:14px;background:var(--flaeche);padding:0 16px;margin:18px 0 0}
 details.planb .option:first-of-type{border-top:1px solid var(--linie)}
 details.planb summary small{display:block;font:500 14px/1.4 var(--schrift);color:var(--tinte2)}
