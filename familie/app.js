@@ -273,6 +273,10 @@ function sauber(o) {
   return { eintraege: l(o?.eintraege).filter(e => e && tag(e.d) && typeof e.t === "string"), aus: l(o?.aus).filter(p => /^[0-9a-f]{8}$/.test(p)), fotos: l(o?.fotos).filter(f => f && tag(f.d) && /^[a-z0-9]+$/i.test(f.i)).map(f => ({ ...f, b: typeof f.b === "string" ? f.b : "", m: Array.isArray(f.m) && f.m[0] > 0 && f.m[0] < 100 && f.m[1] > 0 ? [+f.m[0], +f.m[1]] : null })) };
 }
 const holen = async (u, kopf = {}, mehr = {}) => { const ab = new AbortController(), t = setTimeout(() => ab.abort(), 12000); try { return await fetch(u, { headers: kopf, cache: "no-store", signal: ab.signal, ...mehr }); } finally { clearTimeout(t); } };
+/* Was die Reisenden gelöscht haben, verschwindet auch aus dem Speicher dieses Geräts */
+async function aufraeumen() {
+  try { const da = new Set(T.fotos.map(f => f.i)), lager = await caches.open("familienfotos"); for (const r of await lager.keys()) if (!da.has(r.url.split("/").pop().split(".")[0])) await lager.delete(r); } catch { /* beim nächsten Mal */ }
+}
 let holt = false, veraltet = false;                                                   // veraltet: Neues kam, während ein Foto groß offen war
 async function tagebuchHolen() {
   const A = I.tagebuch; if (!A || holt) return; holt = true;
@@ -281,7 +285,7 @@ async function tagebuchHolen() {
     if (r?.ok) text = atob((await r.json()).content.replace(/\s/g, ""));
     else if (!r || r.status === 403 || r.status === 429) { r = await holen(A.roh + "tagebuch.json"); if (r.ok) text = await r.text(); }
     if (text) { const neu = sauber(await auspacken(A, text)); if (!speicher.lies("gesehen")) speicher.setz("gesehen", neu.fotos.map(f => f.i));     // erster Besuch: ab hier zählt Neues
-      if (JSON.stringify(neu) !== JSON.stringify(T)) { T = neu; speicher.setz("tagebuch", neu); if ($("dialog[open]")) veraltet = true; else neuZeichnen(); } }
+      if (JSON.stringify(neu) !== JSON.stringify(T)) { T = neu; speicher.setz("tagebuch", neu); aufraeumen(); if ($("dialog[open]")) veraltet = true; else neuZeichnen(); } }
   } catch { /* kein Netz: der letzte Stand bleibt stehen */ }
   holt = false;
 }
