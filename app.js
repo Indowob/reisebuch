@@ -39,19 +39,71 @@ const kLink = q => q ? verweis("Karte", karteLink(q)) : "";
 /* Übergänge wie in iPhone-Apps: Eine Ebene tiefer schiebt sich die neue Seite von rechts über die alte, zurück gleitet sie nach rechts hinaus.
    Auf gleicher Ebene (Leiste unten, Tage oben) wird nur kurz übergeblendet. Die angetippte Zeile bleibt dabei markiert, beim Zurück verblasst die Markierung.
    Beim Wischen bewegt das Gerät die Seite selbst. Ältere Geräte wechseln ohne Bewegung. */
+/* Was nur schmückt, darf nie die Seite aufhalten: bei einem Fehler fehlt dann eben nur dieses Stück */
+const ohneFehler = (tu, sonst = "") => { try { return tu(); } catch (f) { console.warn(f); return sonst; } };
 let richtung = "";
 const ohneBewegung = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
 function wohin(l) {
   if (l.getAttribute("href") === location.hash) return ""; if (l.classList.contains("zurueck")) return "zurueck"; if (l.closest(".leiste, .tage")) return "gleich";
   l.dataset.gedrueckt = ""; return "tiefer";
 }
-function mitUebergang(malen, alt = "") {
+function mitUebergang(zeichnen, alt = "") {
+  const malen = () => { zeichnen(); ohneFehler(karteLeben); ohneFehler(kartenWink); ohneFehler(flammenAn); };
   const r = richtung; richtung = ""; if (!r || !document.startViewTransition || document.hidden || ohneBewegung()) return malen();
   let gemalt = false; const einmal = () => { if (gemalt) return; gemalt = true; malen(); if (r === "zurueck") document.querySelectorAll("main .liste>li>a").forEach(a => { if (a.getAttribute("href") === alt) a.dataset.war = ""; }); };
   document.documentElement.dataset.weg = r; const u = document.startViewTransition(einmal); u.ready.catch(() => { }); u.finished.catch(() => { });
   setTimeout(() => { if (!gemalt) { u.skipTransition(); einmal(); } }, 250);                 // die Seite erscheint auch dann, wenn das Gerät gerade nichts bewegt
 }
 document.addEventListener("touchstart", () => { }, { passive: true });                  // sonst zeigt das iPhone gedrückte Zeilen nicht an
+/* ---------- Reisefieber ----------
+   Jeder Reisetag, an dem jemand die Familien-App öffnet, bringt den Balken weiter, egal ob die Tage aufeinander folgen. Gezählt wird nach der Uhr zu Hause.
+   Der Rettungsring schenkt einmal einen verpassten Tag. Punkte fürs Treppchen: 70 für die Tage, 30 für die Daumen, jeweils anteilig.
+   Wer weniger als halb so viele Tage da war wie der Fleißigste, kommt höchstens auf Platz 2. Mehrere Geräte mit demselben Vornamen sind eine Person. */
+const heimDatum = () => new URLSearchParams(location.search).get("zeit")?.slice(0, 10) || new Intl.DateTimeFormat("sv-SE", { timeZone: I.meta.zone_vor }).format(new Date());
+const reistMit = n => I.fieber.reisende.includes(n.trim().toLowerCase().split(/\s+/)[0]);
+function fieberListe(alle, fotos, heute = heimDatum()) {
+  const erster = I.tage[0].d, letzter = I.tage.at(-1).d, bisher = I.tage.filter(t => t.d <= heute).map(t => t.d), da = new Set(fotos), leute = {};
+  for (const e of Object.values(alle || {})) {
+    const g = e?.[2]; if (typeof g?.n !== "string" || !Array.isArray(g.d)) continue; const k = g.n.trim().toLowerCase(), x = leute[k] ||= { k, n: g.n, z: 0, tage: new Set(), h: new Set(), geraete: new Set(), push: false };
+    x.z = Math.max(x.z, e[1]); g.d.forEach(d => x.tage.add(d)); (Array.isArray(g.h) ? g.h : []).forEach(i => { if (da.has(i)) x.h.add(i); }); x.geraete.add(g.g); x.push ||= !!g.s;
+  }
+  const l = Object.values(leute).map(x => {
+    const d = bisher.filter(t => x.tage.has(t)), fehlt = bisher.filter(t => t < heute && !x.tage.has(t)).length, ring = d.length > 0 && fehlt > 0, f = d.length + (ring ? 1 : 0);
+    return { ...x, d, ring, f, p: bisher.length && f ? Math.round(70 * f / bisher.length + (fotos.length ? 30 * x.h.size / fotos.length : 0)) : 0, reist: reistMit(x.k), platz: 0 };
+  });
+  const wer = l.filter(x => !x.reist && x.p > 0).sort((a, b) => b.p - a.p || b.f - a.f), meist = Math.max(0, ...wer.map(x => x.f)), i = wer.findIndex(x => x.f * 2 >= meist);
+  if (i > 0) wer.unshift(...wer.splice(i, 1)); wer.forEach((x, n) => { x.platz = n && x.p === wer[n - 1].p && x.f === wer[n - 1].f ? wer[n - 1].platz : n + 1; });
+  return l.sort((a, b) => (a.platz || 99) - (b.platz || 99) || b.z - a.z);
+}
+const abzeichenVon = f => I.fieber.abzeichen.filter(([n]) => n <= f).at(-1);
+/* Die Flamme: Glut in der Spur, darüber Feuer aus vielen kleinen Lichtern. Beim Öffnen wandert sie von links bis zum erreichten Tag, vorn brennt sie am stärksten */
+const FLAMMENBILD = ["255,238,160", "255,168,40", "236,72,14"].map(f => { let c; return () => { if (!c) { c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), v = g.createRadialGradient(32, 32, 0, 32, 32, 32); v.addColorStop(0, `rgba(${f},.95)`); v.addColorStop(.4, `rgba(${f},.42)`); v.addColorStop(1, `rgba(${f},0)`); g.fillStyle = v; g.fillRect(0, 0, 64, 64); } return c; }; });
+function flamme(C) {
+  const ziel = Math.max(0, Math.min(1, +C.dataset.anteil)), g = C.getContext("2d"), still = ohneBewegung(); let B = 0, H = 0, los = 0, zuvor = 0, offen = 0; const L = [], SPUR = 11, RAND = 16;                     // RAND: Platz links und rechts, damit das Feuer nicht abgeschnitten wird
+  const masse = () => { const d = Math.min(2, devicePixelRatio || 1), b = C.clientWidth, h = C.clientHeight; if (b !== B || h !== H) { B = b; H = h; C.width = b * d; C.height = h * d; g.setTransform(d, 0, 0, d, RAND * d, 0); } };
+  const spur = (b, farbe) => { g.fillStyle = farbe; g.beginPath(); if (g.roundRect) g.roundRect(0, H - SPUR - 2, Math.max(SPUR, b), SPUR, SPUR / 2); else g.rect(0, H - SPUR - 2, Math.max(SPUR, b), SPUR); g.fill(); };
+  function bild(t) {
+    if (!C.isConnected) return; const lage = C.getBoundingClientRect(); if (los && (lage.bottom < 0 || lage.top > innerHeight)) { zuvor = t; return requestAnimationFrame(bild); }      // nicht im Bild: Akku schonen
+    masse(); if (!los) los = zuvor = t; const dt = Math.min(50, t - zuvor) / 16.7; zuvor = t; const auf = still ? 1 : Math.min(1, (t - los) / 1700), voll = B - 2 * RAND, weit = ziel * voll * (1 - (1 - auf) ** 3);
+    g.globalCompositeOperation = "source-over"; g.clearRect(-RAND, 0, B, H); spur(voll, "rgba(255,255,255,.13)");
+    if (weit > 2) {
+      const v = g.createLinearGradient(0, 0, weit, 0); v.addColorStop(0, "#8c2408"); v.addColorStop(.55, "#e2500f"); v.addColorStop(.9, "#ffa726"); v.addColorStop(1, "#ffe9a0"); spur(weit, v);
+      g.globalCompositeOperation = "lighter"; offen += dt * Math.min(5.5, 1.6 + weit / 55);
+      while (offen >= 1) { offen--; const vorn = Math.random() < .42, x = vorn ? weit - Math.random() * 16 : Math.random() * weit, s = x / weit, stark = vorn ? 1 : .35 + .45 * s * s; L.push({ x, y: H - SPUR + 1 + Math.random() * 4, r: (6 + Math.random() * 9) * (.55 + .75 * stark), vx: .12 + Math.random() * .38, vy: -(.45 + Math.random() * 1.15) * (.5 + .8 * stark), a: 0, e: (20 + Math.random() * 24) * (.6 + .6 * stark), w: Math.random() * 6.3 }); }
+      for (let i = L.length - 1; i >= 0; i--) {
+        const p = L[i]; p.a += dt; if (p.a >= p.e) { L.splice(i, 1); continue; } const u = p.a / p.e; p.x += (p.vx + Math.sin(p.w + p.a / 5) * .35) * dt; p.y += p.vy * dt; const r = p.r * (1 - u * .72);
+        g.globalAlpha = (u < .12 ? u / .12 : 1 - u) * .62; g.drawImage(FLAMMENBILD[u < .22 ? 0 : u < .58 ? 1 : 2](), p.x - r, p.y - r * 1.25, r * 2, r * 2.5);
+      }
+      g.globalAlpha = 1;
+    }
+    if (still && t - los > 900) return; requestAnimationFrame(bild);
+  }
+  requestAnimationFrame(bild);
+}
+const mitBild = s => h(s).replace(/^(\p{Extended_Pictographic}\S*) /u, '<i class="davor">$1</i>');
+const flammenAn = () => document.querySelectorAll("canvas.flamme:not([data-an])").forEach(c => { c.dataset.an = ""; flamme(c); });
+const flammenBalken = (f, gross = "") => `<div class="glut${gross}"><canvas class="flamme" data-anteil="${(f / I.tage.length).toFixed(4)}" role="img" aria-label="${f} von ${I.tage.length} Tagen"></canvas><div class="marken">${I.fieber.abzeichen.map(([n, bild, name]) => `<span class="${f >= n ? "da" : "zu"}" style="left:${(n / I.tage.length * 100).toFixed(2)}%" title="${h(name)}"><i>${f >= n ? bild : SCHLOSS}</i></span>`).join("")}</div></div>`;
+const SCHLOSS = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.500" width="14" height="10" rx="2.200"/><path d="M8 10.500V7.500a4 4 0 0 1 8 0v3"/></svg>';
 /* Aufklappen und Zuklappen gleitet, statt zu springen */
 function klappen(d, auf) {
   if (ohneBewegung() || !d.animate) { d.open = auf; return; }
@@ -124,7 +176,7 @@ function gezeitenZeiger() {
 const baender = () => `<div class="baender" aria-hidden="true">${I.orte.map(o => `<i style="${farbe(o.id)};flex:${o.naechte}"></i>`).join("")}</div>`;
 /* Der Link oben links führt dorthin zurück, wo man herkam (wie das Wischen). Nur ohne Vorgänger, etwa aus dem Kalender geöffnet, gilt das feste Ziel */
 const seitenName = ziel => {
-  const [, s = "heute", a] = ziel.split("/"), feste = { ticket: "Ticket", tauchen: "Tauchen", buchungen: "Buchungen", praktisch: "Praktisch", notfall: "Notfall", finanzen: "Finanzen", gaeste: "Wer mitliest", packen: "Vorher" };
+  const [, s = "heute", a] = ziel.split("/"), feste = { ticket: "Ticket", tauchen: "Tauchen", buchungen: "Buchungen", praktisch: "Praktisch", notfall: "Notfall", finanzen: "Finanzen", gaeste: "Fankurve", packen: "Vorher" };
   return s === "heute" ? (a === "vorher" ? "Vorher" : I.tage.some(t => t.d === a) ? kurzDatum(a) : "Heute") : s === "orte" && ortVon(a) ? ortVon(a).name : feste[s] || NAV.find(n => n[0] === s)?.[1] || "Zurück";
 };
 const zurueckLink = fest => { const v = fest && history.state?.von; return !fest ? "" : `<a class="zurueck" href="${h(v || fest[1])}"${v ? " data-zurueck" : ""}>‹ ${h(v ? seitenName(v) : fest[0])}</a>`; };
@@ -265,19 +317,79 @@ function seiteHeute(arg) {
   </main>`;
 }
 
+function kartenMass() {
+  const [l0, l1, b0, b1] = I.karte.rahmen, W = 760, f = W / (l1 - l0), c = 1 / Math.cos(7.85 * Math.PI / 180);
+  return { W, H: (b1 - b0) * f * c, x: l => (l - l0) * f, y: b => (b1 - b) * f * c };
+}
+/* Glatte Linie durch Punkte. Dieselbe Formel zeichnet die Linie und setzt das Boot darauf */
+const kurvenStueck = (p, i) => { const a = p[i - 1] || p[i], b = p[i], q = p[i + 1], e = p[i + 2] || q; return [b, [0, 1].map(k => b[k] + (q[k] - a[k]) / 6), [0, 1].map(k => q[k] - (e[k] - b[k]) / 6), q]; };
+function aufKurve(p, a, b, t) {
+  if (b <= a) return p[a]; const l = []; for (let i = a; i < b; i++) l.push(Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]));
+  let rest = Math.min(1, Math.max(0, t)) * l.reduce((x, y) => x + y, 0), i = 0; while (i < l.length - 1 && rest > l[i]) rest -= l[i++];
+  const u = Math.min(1, rest / (l[i] || 1)), k = kurvenStueck(p, a + i), v = 1 - u; return [0, 1].map(n => v ** 3 * k[0][n] + 3 * v * v * u * k[1][n] + 3 * v * u * u * k[2][n] + u ** 3 * k[3][n]);
+}
 function landkarte() {
-  const K = I.karte, [l0, l1, b0, b1] = K.rahmen, W = 760, f = W / (l1 - l0), c = 1 / Math.cos(7.85 * Math.PI / 180), H = (b1 - b0) * f * c;
-  const X = l => ((l - l0) * f).toFixed(1), Y = b => ((b1 - b) * f * c).toFixed(1);
+  const K = I.karte, { W, H, x, y } = kartenMass(), X = l => x(l).toFixed(1), Y = b => y(b).toFixed(1);
   const weich = p => p.map((a, i) => { const q = p[(i + 1) % p.length]; return `${i ? "Q" : "M" + X((a[0] + p.at(-1)[0]) / 2) + " " + Y((a[1] + p.at(-1)[1]) / 2) + "Q"}${X(a[0])} ${Y(a[1])} ${X((a[0] + q[0]) / 2)} ${Y((a[1] + q[1]) / 2)}`; }).join("") + "Z";
-  const kurve = p => { let s = `M${X(p[0][0])} ${Y(p[0][1])}`; for (let i = 0; i < p.length - 1; i++) { const a = p[i - 1] || p[i], b = p[i], q = p[i + 1], e = p[i + 2] || q; s += `C${X(b[0] + (q[0] - a[0]) / 6)} ${Y(b[1] + (q[1] - a[1]) / 6)} ${X(q[0] - (e[0] - b[0]) / 6)} ${Y(q[1] - (e[1] - b[1]) / 6)} ${X(q[0])} ${Y(q[1])}`; } return s; };
-  const hier = I.tage.find(t => t.d === datum(jetzt()))?.ort;
+  const kurve = p => `M${X(p[0][0])} ${Y(p[0][1])}` + p.slice(1).map((_, i) => { const [, c, d, q] = kurvenStueck(p, i); return `C${X(c[0])} ${Y(c[1])} ${X(d[0])} ${Y(d[1])} ${X(q[0])} ${Y(q[1])}`; }).join("");
+  const funkeln = [[60, 520], [130, 470], [96, 610], [210, 560], [250, 650], [40, 420], [330, 600], [175, 640], [300, 520], [400, 560]];
   return `<svg class="landkarte" viewBox="0 0 ${W} ${H.toFixed(0)}" role="img" aria-label="Vereinfachte Karte der Route">
     ${K.land.map(p => `<path d="${weich(p)}" fill="var(--land)"/>`).join("")}
+    <g id="nacht" opacity="0"><rect width="${W}" height="${H.toFixed(0)}" fill="#010910" opacity=".5"/>${funkeln.map(([a, b], i) => `<circle cx="${a}" cy="${b}" r="${i % 3 ? 2 : 3}" fill="#fff" opacity="${i % 2 ? .5 : .85}"/>`).join("")}<path d="M112 536a30 30 0 1 0 32 40a24 24 0 0 1-32-40z" fill="#ffe9a8"/></g>
     ${K.beschriftung.map(([t, a, b]) => `<text x="${X(a)}" y="${Y(b)}" text-anchor="middle" font-size="21" fill="var(--auf-panel2)" style="font-weight:500">${h(t)}</text>`).join("")}
     ${K.ziele.map(([t, a, b]) => `<circle cx="${X(a)}" cy="${Y(b)}" r="4" fill="var(--auf-panel2)"/><text x="${+X(a) + 10}" y="${+Y(b) + 7}" font-size="20" fill="var(--auf-panel2)" style="font-weight:500">${h(t)}</text>`).join("")}
-    ${K.route.map((p, i) => `<path d="${kurve(p)}" fill="none" stroke="var(--panel2)" stroke-width="9"/><path d="${kurve(p)}" fill="none" stroke="var(--o-${i + 2})" stroke-width="5" stroke-linecap="round"/>`).join("")}
-    ${I.orte.map((o, i) => { const L = K.schild[o.id]; const da = o.id === hier; return `<a href="#/orte/${o.id}">${da ? `<circle cx="${X(o.lon)}" cy="${Y(o.lat)}" r="31" fill="var(--auf-panel)" opacity=".28"/>` : ""}<circle cx="${X(o.lon)}" cy="${Y(o.lat)}" r="${da ? 21 : 17}" fill="var(${da ? `--o-${i + 1}` : "--auf-panel"})" stroke="var(${da ? "--auf-panel" : `--o-${i + 1}`})" stroke-width="${da ? 4 : 6}"/><text x="${X(o.lon)}" y="${+Y(o.lat) + 7}" text-anchor="middle" font-size="20" fill="${da ? "#fff" : "#0b3b47"}">${i + 1}</text>
-      <text x="${+X(o.lon) + L[0]}" y="${+Y(o.lat) + L[1]}" text-anchor="${L[2]}" font-size="28" fill="var(--auf-panel)" stroke="var(--panel2)" stroke-width="6" paint-order="stroke">${h(o.name)}</text></a>`; }).join("")}</svg>`;
+    ${K.route.map((p, i) => `<path d="${kurve(p)}" fill="none" stroke="var(--panel2)" stroke-width="9"/><path class="etappenweg" d="${kurve(p)}" fill="none" stroke="var(--o-${i + 2})" stroke-width="5" stroke-linecap="round"/>`).join("")}
+    ${I.orte.map((o, i) => { const L = K.schild[o.id]; return `<a href="#/orte/${o.id}" style="--n:${i}"><circle class="ortpunkt" cx="${X(o.lon)}" cy="${Y(o.lat)}" r="17" fill="var(--auf-panel)" stroke="var(--o-${i + 1})" stroke-width="6"/><text x="${X(o.lon)}" y="${+Y(o.lat) + 7}" text-anchor="middle" font-size="20" fill="#0b3b47">${i + 1}</text>
+      <text class="ortname" data-ort="${o.id}" x="${+X(o.lon) + L[0]}" y="${+Y(o.lat) + L[1]}" text-anchor="${L[2]}" font-size="28" fill="var(--auf-panel)" stroke="var(--panel2)" stroke-width="6" paint-order="stroke">${h(o.name)}</text></a>`; }).join("")}
+    <g id="leben" role="button" aria-label="Was laut Plan gerade passiert" hidden><circle class="puls" r="34"/><g class="bild"><circle class="knopf" r="31"/><text class="zeichen" y="14" text-anchor="middle" font-size="40"></text></g><circle class="punkt" r="12"/><g class="spruch"><rect rx="17"/><text font-size="27"></text></g></g></svg>`;
+}
+/* ---------- Was laut Plan gerade passiert ----------
+   Keine Ortung: Uhrzeit und Tagesplan (inhalt_karte.py). Selbst eingetragene Punkte gehen vor, abgesagte fallen weg. */
+let planAenderung = () => ({ aus: [], eigene: [] });                                   // jede App setzt hier ihren Weg zu den Änderungen ein
+const minuten = z => { const m = /^(\d\d):(\d\d)$/.exec(z || ""); return m ? +m[1] * 60 + +m[2] : -1; };
+function lage(ms = jetzt()) {
+  const K = I.karte, d = datum(ms), m = Math.floor(ms % TAGMS / MIN), n = I.tage.findIndex(t => t.d === d), tag = I.tage[n];
+  if (!tag) { const vor = Math.round((zeitMs(I.tage[0].d) - zeitMs(d)) / TAGMS); return vor < 0 ? { art: "haus", text: "Wieder zu Hause", p: K.rand } : vor <= 3 ? { art: "koffer", text: vor === 1 ? "Die Koffer werden gepackt" : "Die Koffer stehen bereit", p: K.rand } : null; }
+  const heimflug = n === I.tage.length - 1 && !new URLSearchParams(location.search).has("zeit") && Date.now() > Date.parse(I.meta.zone_bis), liste = n === I.tage.length - 1 && !heimflug && m < 630 ? K.morgen : K.leben[d];
+  const [alt, neu, wechsel] = K.heim[d], heim = m < wechsel ? alt : neu, A = planAenderung(d), eigen = A.eigene.filter(([z]) => m >= minuten(z) && m < minuten(z) + 90).at(-1);
+  if (eigen) return { art: "eigen", text: eigen[1], p: heim, plan: true };
+  const e = liste.find(([v, b]) => m >= v && m < b && !A.aus.some(z => Math.abs(minuten(z) - v) <= 20));
+  if (e) { const [v, b, art, text, pts, a, z] = e, flugHin = n === 0 && b === 1440; return { art, text, p: aufKurve(pts, a, z, (ms % TAGMS / MIN - v) / (b - v)), plan: true, faehrt: z > a, noch: z > a || art === "flug" ? (flugHin ? 1080 - m + 490 : b - m) : 0 }; }
+  if (m >= 1410 || m < 450) { const t = m < 720 ? tag : I.tage[n + 1]; return { art: "schlafen", text: "Schlafenszeit", dazu: t ? `${m < 720 ? "Heute" : "Morgen"}: ${t.titel}` : "", p: heim }; }
+  const o = I.orte.find(o => o.lon === heim[0]); return { art: "", text: o ? `${o.name.startsWith("Koh") ? "Auf" : "In"} ${o.name}` : "Unterwegs", p: heim, plan: true };
+}
+const nochText = m => m >= 90 ? `noch etwa ${Math.round(m / 60)} Stunden` : `noch etwa ${Math.max(5, Math.round(m / 5) * 5)} Minuten`;
+function karteLeben() {
+  const G = $("#leben"); if (!G) return; const ms = jetzt(), l = lage(ms), K = I.karte, Z = $("#lage"), { x, y } = kartenMass(), d = datum(ms), erster = I.tage[0].d, letzter = I.tage.at(-1).d;
+  G.toggleAttribute("hidden", !l); G.onclick ||= () => { getippt("bild"); spruchZeigen(); };      // eigener Empfänger: Tippen auf Gezeichnetes meldet das iPhone sonst nicht
+   if (Z) Z.hidden = !l; if (!l) return;
+  G.style.transform = `translate(${x(l.p[0]).toFixed(1)}px,${y(l.p[1]).toFixed(1)}px)`; const bild = l.art === "eigen" ? "📍" : K.arten[l.art]?.[0] || "", T = G.querySelector(".zeichen"); if (T.textContent !== bild) T.textContent = bild;
+  G.dataset.art = l.art; G.classList.toggle("nurpunkt", !bild); G.classList.toggle("faehrt", !!l.faehrt);
+  const thai = thaiMs(ms), t = thai % TAGMS / MIN, [auf, unter] = (K.sonne[datum(thai)] || ["06:41", "18:24"]).map(minuten), hell = Math.min(1, Math.max(0, Math.min((t - auf + 25) / 50, (unter + 25 - t) / 50))), reise = d >= erster && d <= letzter;
+  document.querySelectorAll(".ortname").forEach(t => {                                  // der Name weicht dem Symbol aus
+    const o = ortVon(t.dataset.ort), nah = bild && Math.hypot(x(o.lon) - x(l.p[0]), y(o.lat) - y(l.p[1])) < 36, a = t.getAttribute("text-anchor"); t.style.transform = !nah ? "" : a === "middle" ? "translateY(-20px)" : a === "end" ? "translateX(-14px)" : K.schild[o.id][1] > 40 ? "translateY(8px)" : "translateX(14px)";
+  });
+  $("#nacht").setAttribute("opacity", reise ? (1 - hell).toFixed(2) : 0);
+  document.querySelectorAll(".etappenweg").forEach((w, i) => { const o = I.orte[i + 1]; w.classList.toggle("kommt", reise && (d < o.von || (d === o.von && ms % TAGMS / MIN < K.heim[d][2]))); });
+  const text = `${l.plan ? '<span class="leise klein">Laut Plan gerade</span>' : ""}<b>${h(l.text)}</b><span class="leise klein">${[l.noch ? nochText(l.noch) : "", l.dazu || "", reise ? `${uhr(thai)} Uhr in Thailand` : ""].filter(Boolean).map(h).join(" · ")}</span>`; if (Z && Z.innerHTML !== text) Z.innerHTML = text;
+}
+const thaiMs = (ms = jetzt()) => { const d = datum(ms), im = d > I.tage[0].d && (d < I.tage.at(-1).d || (d === I.tage.at(-1).d && (new URLSearchParams(location.search).has("zeit") ? ms % TAGMS < 10.5 * STD : Date.now() < Date.parse(I.meta.zone_bis)))); return im ? ms : ms + 6 * STD; };      // vor und nach der Reise geht die App nach der Uhr zu Hause
+const lageZeile = () => `<p class="lage" id="lage" hidden></p>`;
+setInterval(() => { if (!document.hidden) ohneFehler(karteLeben); }, 20000);
+/* Zeigt beim Öffnen, dass die Karte auf Antippen reagiert: Die Orte hüpfen kurz der Reihe nach, dann sagt das Symbol von selbst seinen Spruch.
+   Hört auf, sobald jemand selbst getippt hat, spätestens nach fünf Mal */
+let zuletztGewinkt = 0;
+function kartenWink() {
+  const K = $(".landkarte"), w = speicher.lies("wink") || {}; if (!K || document.hidden || Date.now() - zuletztGewinkt < 90000 || (w.n || 0) >= 5 || (w.ort && w.bild)) return;
+  zuletztGewinkt = Date.now(); speicher.setz("wink", { ...w, n: (w.n || 0) + 1 }); if (!w.ort) K.classList.add("winkt");
+  if (!w.bild) setTimeout(() => { if (K.isConnected) ohneFehler(spruchZeigen); }, w.ort ? 1100 : 2000);
+}
+const getippt = wo => speicher.setz("wink", { ...speicher.lies("wink"), [wo]: 1 });
+addEventListener("click", e => { if (e.target.closest?.(".landkarte a")) getippt("ort"); });
+function spruchZeigen() {                                                              // ein Spruch zum Symbol, verschwindet von selbst
+  const G = $("#leben"); if (!G) return; const s = I.karte.arten[G.dataset.art]?.[1] || (G.dataset.art === "eigen" ? "Spontan dazugekommen!" : "Genau hier!"), S = G.querySelector(".spruch text"), B = G.querySelector(".spruch rect")
+  const px = parseFloat(G.style.transform.slice(10)); S.setAttribute("text-anchor", px < 210 ? "start" : px > 550 ? "end" : "middle"); S.setAttribute("x", px < 210 ? Math.max(-24, 24 - px) : px > 550 ? Math.min(24, 736 - px) : 0); S.setAttribute("y", parseFloat(G.style.transform.split(",")[1]) < 100 ? 74 : -54);
+  S.textContent = s; const b = S.getBBox(); Object.entries({ x: b.x - 15, y: b.y - 7, width: b.width + 30, height: b.height + 14 }).forEach(([k, v]) => B.setAttribute(k, v.toFixed(1))); G.classList.remove("sagt"); void G.getBoundingClientRect(); G.classList.add("sagt"); clearTimeout(spruchZeigen.weg); spruchZeigen.weg = setTimeout(() => G.classList.remove("sagt"), 2900);
 }
 const spanne = o => `${kurzDatum(o.von)} bis ${kurzDatum(o.bis)}, ${o.naechte} ${o.naechte === 1 ? "Nacht" : "Nächte"}`;
 
@@ -289,7 +401,7 @@ function seiteRoute() {
       <ul class="liste">${I.tage.filter(t => t.ort === o.id).map(zeile).join("")}</ul><p class="fuss">${verweis("Tipps für " + o.name, "#/orte/" + o.id)}${f ? verweis(`Weiter nach ${f.nach}`, "#/fahrten/" + f.id) : ""}</p></section>`;
   };
   return `${kopf("Überblick", "Wo seid ihr wann, und wo schlaft ihr?")}${baender()}<main class="breite">
-    <div style="height:18px"></div>${landkarte()}<p class="klein leise" style="margin-top:8px">Vereinfacht gezeichnet. Ein Tipp auf einen Ort öffnet die Tipps dazu.</p>
+    <div style="height:18px"></div>${landkarte()}${lageZeile()}<p class="klein leise" style="margin-top:8px">Vereinfacht gezeichnet. Ein Tipp auf einen Ort öffnet die Tipps dazu. Auch das runde Symbol lässt sich antippen.</p>
     <section class="etappe" style="--b:var(--o-0)"><h2><span class="band"></span>Anreise</h2><ul class="liste">${I.tage.filter(t => !t.ort).map(zeile).join("")}</ul></section>${I.orte.map(etappe).join("")}</main>`;
 }
 /* Sterne nach Zahl der Quellen, Gegenstimmen abgezogen: drei ab zehn, zwei ab sechs, einer ab drei */
@@ -386,6 +498,7 @@ let warteschlange = [];                                                         
 const videoZeit = s => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, "0")}`, filmMarke = m => m ? ` data-film="${videoZeit(m[1])}"` : "";
 const istVideo = d => /^video\//.test(d.type) || /\.(mov|mp4|m4v)$/i.test(d.name);
 const medien = l => { const v = l.filter(x => x.m).length, f = l.length - v; return [f && (f === 1 ? "Ein Foto" : f + " Fotos"), v && (v === 1 ? (f ? "ein Video" : "Ein Video") : v + " Videos")].filter(Boolean).join(" und "); };
+planAenderung = d => !I.familie ? { aus: [], eigene: [] } : { aus: (I.familie.plan[d] || []).filter(p => geteilt()["p" + p.id]?.[0]).map(p => p.z), eigene: familienListe("e", d).filter(e => minuten(e.z) >= 0).map(e => [e.z, e.t]) };
 const familieMin = z => { const m = /^(\d\d):(\d\d)$/.exec(z || ""); return m ? m[1] * 60 + +m[2] : -1; };
 /* Geplante und eigene Punkte in einer Liste, sortiert wie bei der Familie: ohne Uhrzeit ist es eine Nachricht und steht ganz oben */
 const familienPunkte = d => { const st = geteilt(); return [...(I.familie.plan[d] || []).map(p => ({ ...p, plan: true, raus: !!st["p" + p.id]?.[0] })), ...familienListe("e", d).map(e => ({ id: e.id, z: e.z, t: e.t, r: familieMin(e.z) }))].sort((a, b) => a.r - b.r); };
@@ -649,7 +762,7 @@ function seiteFinanzen() {
 const MEHR = [["finanzen", "Finanzen", "Ausgaben eintragen, wer schuldet wem"], ["tauchen", "Tauchen", "Advanced-Kurs, Tauchschulen mit Anfrage, Tauchplätze"], ["buchungen", "Buchungen", "Tickets, Flüge, Unterkünfte, Roller"], ["praktisch", "Praktisch", "Geld, Internet, Roller, Regeln, Einreise"], ["notfall", "Notfall", "Nummern und Unterkünfte"], ["heute/vorher", "Vorher", "Offene To-dos und Packliste"]];
 function seiteMehr() {
   const m = document.documentElement.dataset.modus || "auto";
-  return `${kopf("Mehr")}<main class="breite"><div style="height:18px"></div><ul class="liste">${[...MEHR, ...(I.gaeste ? [["gaeste", "Wer mitliest", "Wer die App der Familie geöffnet hat"]] : [])].map(([a, b, c]) => `<li><a href="#/${a}"><span class="mitte"><b>${b}</b><span class="leise">${c}</span></span></a></li>`).join("")}</ul>
+  return `${kopf("Mehr")}<main class="breite"><div style="height:18px"></div><ul class="liste">${[...MEHR, ...(I.gaeste ? [["gaeste", "Fankurve", "Wer mitliest, Reisefieber und Daumen"]] : [])].map(([a, b, c]) => `<li><a href="#/${a}"><span class="mitte"><b>${b}</b><span class="leise">${c}</span></span></a></li>`).join("")}</ul>
     <h2>Wo finde ich was?</h2><div class="karte"><dl><dt>Heute</dt><dd>Der Plan für einen Tag, mit Gezeiten und Plan B. Ganz links steht „Vorher“ mit To-dos und Packliste.</dd><dt>Überblick</dt><dd>Die ganze Reise auf einen Blick: Karte, Orte, Hotels, Tage.</dd><dt>Tipps</dt><dd>Was sich an einem Ort lohnt, wenn ihr Ideen sucht.</dd><dt>Fahrten</dt><dd>Wie ihr zum nächsten Ort kommt und wo ihr Tickets kauft.</dd><dt>Mehr</dt><dd>Zum Nachschlagen: Finanzen, Buchungen, Regeln, Notfall, Tauchen.</dd></dl></div>
     <h2>Darstellung</h2><div class="wahl" role="group" aria-label="Darstellung">${[["auto", "Wie das Gerät"], ["hell", "Hell"], ["dunkel", "Dunkel"]].map(([k, t]) => `<button type="button" data-modus="${k}" aria-pressed="${k === m}">${t}</button>`).join("")}</div>
     <h2>Über diese Seite</h2><p class="leise">Stand ${h(I.meta.stand)}. Funktioniert auch ohne Netz, sobald sie einmal geöffnet war. Gezeiten haben eine Unsicherheit von 20 bis 30 Minuten.</p>${window.VORSCHAU ? "" : '<p><button type="button" class="link" id="sperren">Auf diesem Gerät sperren</button></p>'}</main>`;
@@ -660,11 +773,11 @@ function seiteMehr() {
    Derselbe Vorname auf mehreren Geräten ist eine Person. */
 let gaesteFehler = false;
 const gastTag = ms => { const f = x => new Date(x).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" }); return f(ms) === f(Date.now()) ? "heute" : f(ms); };
+const gaesteStand = () => fieberListe(speicher.lies("gaeste"), I.familie ? familienListe("f").map(f => f.id) : []);
 function gaesteInnen() {
-  const l = {}, da = speicher.lies("gaeste");
-  for (const [, z, g] of Object.values(da || {})) { if (typeof g?.n !== "string" || !Array.isArray(g.d)) continue; const k = g.n.toLowerCase(), x = l[k] ||= { n: g.n, z, geraete: new Set(), tage: new Set() }; x.z = Math.max(x.z, z); x.geraete.add(g.g); if (g.s) x.push = true; g.d.forEach(d => x.tage.add(d)); }
-  const leute = Object.values(l).sort((a, b) => b.z - a.z);
-  return `${leute.length ? `<ul class="liste">${leute.map(g => `<li><span class="mitte"><b>${h(g.n)}</b><span class="leise">Zuletzt ${h(gastTag(g.z))}, ${g.tage.size === 1 ? "bisher an einem Tag" : `insgesamt an ${g.tage.size} Tagen`}<br>${h([...g.geraete].sort().join(" und "))}${g.push ? ", Mitteilungen eingeschaltet" : ""}</span></span></li>`).join("")}</ul>` : `<p>${da ? "Bisher hat noch niemand die App geöffnet." : gaesteFehler ? "" : "Einen Moment …"}</p>`}${gaesteFehler ? '<p class="leise klein">Gerade keine Verbindung. Neuere Besuche fehlen hier vielleicht.</p>' : ""}`;
+  const da = speicher.lies("gaeste"), alle = gaesteStand(), wir = alle.filter(x => x.reist), l = alle.filter(x => !x.reist), n = I.tage.filter(t => t.d <= heimDatum()).length;
+  const zeile = x => { const a = abzeichenVon(x.f); return `<li class="fan">${x.platz ? `<b class="platz${x.platz <= 3 ? " p" + x.platz : ""}">${x.platz}</b>` : '<b class="platz">–</b>'}<div><h3>${h(x.n)}${a ? ` <span class="orden">${a[1]} ${h(a[2])}</span>` : ""}</h3>${n ? `<div class="minibalken"><i style="width:${(x.f / I.tage.length * 100).toFixed(1)}%"></i></div><p class="leise klein">${x.d.length} von ${n} ${n === 1 ? "Tag" : "Tagen"} da${x.ring ? " plus Rettungsring" : ""}, ${x.h.size} Daumen, ${x.p} Punkte</p>` : ""}<p class="leise klein">Zuletzt ${h(gastTag(x.z))}, ${h([...x.geraete].sort().join(" und "))}${x.push ? ", Mitteilungen an" : ""}</p></div></li>`; };
+  return `${l.length ? `<ul class="fans">${l.map(zeile).join("")}</ul>` : `<p>${da ? "Bisher hat noch niemand die App geöffnet." : gaesteFehler ? "" : "Einen Moment …"}</p>`}${wir.length ? `<p class="leise klein" style="margin-top:14px">Eure eigenen Besuche zählen nicht mit.</p>` : ""}${gaesteFehler ? '<p class="leise klein">Gerade keine Verbindung. Neuere Besuche fehlen hier vielleicht.</p>' : ""}`;
 }
 async function gaesteHolen() {
   const A = I.gaeste; if (!A) return;
@@ -673,13 +786,13 @@ async function gaesteHolen() {
     if (!r.ok && r.status !== 404) throw new Error("Antwort " + r.status);
     speicher.setz("gaeste", r.ok ? await auspacken(A, (await r.json()).content) : {}); gaesteFehler = false;
   } catch { gaesteFehler = true; }
-  const G = $("#gaeste"); if (G) G.innerHTML = gaesteInnen(); familieZeigen();
+  const G = $("#gaeste"); if (G) G.innerHTML = ohneFehler(gaesteInnen); familieZeigen();
 }
 let gaesteZuletzt = 0;                                                              // neue Daumen nachsehen, höchstens einmal je Minute
 function daumenHolen() { if (!I?.gaeste || document.hidden || !$("#familie") || Date.now() - gaesteZuletzt < 60000) return; gaesteZuletzt = Date.now(); gaesteHolen(); }
 function seiteGaeste() {
   gaesteHolen();
-  return `${kopf("Wer mitliest", "Diese Vornamen wurden in der App der Familie eingetragen.", "", ["Mehr", "#/mehr"])}<main class="breite"><div style="height:18px"></div><div id="gaeste">${gaesteInnen()}</div><p class="leise klein" style="margin-top:18px">Jeder trägt seinen Vornamen selbst ein, geprüft wird er nicht.</p></main>`;
+  return `${kopf("Fankurve", "Wer zu Hause wie oft mitreist.", "", ["Mehr", "#/mehr"])}<main class="breite"><div style="height:18px"></div><div id="gaeste">${ohneFehler(gaesteInnen)}</div><p class="leise klein" style="margin-top:18px">Punkte: bis zu 70 für die Tage in der App, bis zu 30 für Daumen unter euren Fotos. Die Familie sieht auf ihrem Treppchen nur den eigenen Platz, ohne Namen.</p></main>`;
 }
 
 /* ---------- Navigation ---------- */

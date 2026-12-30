@@ -377,3 +377,37 @@ a.ticket small{font-size:11px;font-weight:700;letter-spacing:.04em;padding:1px 5
 .daumen{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.700;stroke-linejoin:round;flex:none}
 #familie .fotos .gefaellt{display:flex;align-items:center;gap:4px;color:var(--gut)}
 .gefaellt .daumen{width:15px;height:15px;stroke-width:2}
+/* Lebendige Karte: immer nur eine Sache pulsiert */
+#leben{cursor:pointer;transition:transform .8s linear}
+#leben[hidden],.lage[hidden]{display:none}
+#leben .puls{fill:#ff3b30;transform-box:fill-box;transform-origin:center;animation:puls 2.4s ease-out infinite}
+#leben .knopf{fill:#fff;stroke:#ff3b30;stroke-width:4}
+#leben .punkt{display:none;fill:#ff3b30;stroke:#fff;stroke-width:4}
+#leben .bild{transform-box:fill-box;transform-origin:center}
+#leben .zeichen{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;font-weight:400}
+#leben.nurpunkt .bild{display:none}#leben.nurpunkt .punkt{display:block}
+#leben.nurpunkt .puls{r:22px}
+#leben.faehrt .bild{animation:schaukeln 2.2s ease-in-out infinite}
+#leben[data-art=musik] .bild,#leben[data-art=party] .bild{animation:wippen .94s ease-in-out infinite}
+#leben .spruch{opacity:0;pointer-events:none}#leben .spruch rect{fill:#fff}#leben .spruch text{fill:#0b2027;font-weight:700}
+#leben.sagt .spruch{animation:spruch 2.8s ease both}
+@keyframes puls{from{transform:scale(.9);opacity:.6}to{transform:scale(1.9);opacity:0}}
+@keyframes schaukeln{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(7deg)}}
+@keyframes wippen{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes spruch{0%{opacity:0;transform:translateY(8px)}10%,80%{opacity:1;transform:none}100%{opacity:0}}
+.ortname{transition:transform .3s ease-out}
+.ortpunkt{transform-box:fill-box;transform-origin:center}
+.landkarte.winkt .ortpunkt{animation:ortwink .62s calc(.55s + var(--n)*.13s) cubic-bezier(.3,.7,.3,1)}
+@keyframes ortwink{40%{transform:scale(1.55)}70%{transform:scale(.92)}}
+.landkarte a:active .ortpunkt{transform:scale(1.35)}
+.etappenweg.kommt{stroke-dasharray:1 12;opacity:.75}
+.lage{margin:12px 0 0;padding:10px 16px;background:var(--flaeche);border:1px solid var(--linie);border-radius:12px;font-size:18px;line-height:1.35}
+.lage b{display:block}.lage .klein{display:block}
+@media (prefers-reduced-motion:reduce){#leben *,.landkarte.winkt .ortpunkt{animation:none!important}#leben .puls{opacity:.35}#leben.sagt .spruch{opacity:1}}
+/* Fankurve */
+.fans{list-style:none;margin:0;padding:0;border-top:1px solid var(--linie)}
+.fan{display:grid;grid-template-columns:44px 1fr;gap:0 12px;padding:14px 0;border-bottom:1px solid var(--linie)}
+.fan .platz{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 19px/1 var(--schmal);background:var(--linie);color:var(--tinte)}
+.fan .p1{background:#f2bd3d;color:#3d2a00}.fan .p2{background:#c3ced4;color:#1d2a30}.fan .p3{background:#d99a68;color:#3a1c06}
+.fan p{margin:4px 0 0}.orden{font:600 15px/1.3 var(--schrift);color:var(--tinte2);white-space:nowrap}
+.minibalken{height:9px;margin:7px 0 0;border-radius:5px;background:var(--linie);overflow:hidden}.minibalken i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,#b5320b,#ff9d1e)}
