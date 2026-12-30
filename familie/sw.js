@@ -1,5 +1,5 @@
 /* Offline: Jede Fassung liegt vollständig in einem eigenen Lager, alte und neue Dateien werden nie gemischt */
-const LAGER = "fam-20261230211206", DATEIEN = ["./", "index.html", "app.js", "stil.css", "daten.json", "manifest.webmanifest", "icon-180.png", "icon-512.png"];
+const LAGER = "fam-20261230213130", DATEIEN = ["./", "index.html", "app.js", "stil.css", "daten.json", "manifest.webmanifest", "icon-180.png", "icon-512.png"];
 self.addEventListener("install", e => e.waitUntil(caches.open(LAGER).then(c => c.addAll(DATEIEN.map(d => new Request(d, { cache: d.endsWith(".bin") ? "no-cache" : "reload" })))).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith("fam-") && x !== LAGER).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", e => {

@@ -37,20 +37,22 @@ const extern = u => /^https?:/.test(u);
 const BLATT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2.750h8L18.500 7.250V21.250H6zM13.750 3v4.500h4.500M9 12.500h6.500M9 16.500h6.500"/></svg>';
 const verweis = (text, ziel, klasse = "") => ziel.startsWith("#/ticket/") ? `<a class="ticket" href="${h(ziel)}">${BLATT}<span>${h(text)}</span><small>PDF</small></a>` : `<a${klasse ? ` class="${klasse}"` : ""} href="${h(ziel)}"${extern(ziel) ? ' target="_blank" rel="noopener noreferrer"' : ""}>${h(text)}</a>`;
 const kLink = q => q ? verweis("Karte", karteLink(q)) : "";
-/* Ruhige Übergänge: Eine neue Seite kommt ein kleines Stück von der Seite herein, zurück andersherum, die Bereiche unten blenden nur über.
-   Nur nach einem Antippen. Beim Wischen bewegt das Gerät die Seite schon selbst. Ältere Geräte wechseln wie bisher ohne Bewegung. */
+/* Übergänge wie in iPhone-Apps: Eine Ebene tiefer schiebt sich die neue Seite von rechts über die alte, zurück gleitet sie nach rechts hinaus.
+   Auf gleicher Ebene (Leiste unten, Tage oben) wird nur kurz übergeblendet. Die angetippte Zeile bleibt dabei markiert, beim Zurück verblasst die Markierung.
+   Beim Wischen bewegt das Gerät die Seite selbst. Ältere Geräte wechseln ohne Bewegung. */
 let richtung = "";
 const ohneBewegung = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
 function wohin(l) {
-  if (l.getAttribute("href") === location.hash) return ""; if (l.classList.contains("zurueck")) return "zurueck"; if (l.closest(".leiste")) return "wechsel";
-  const jetzig = l.closest(".tage")?.querySelector("[aria-current]"); return jetzig && jetzig.compareDocumentPosition(l) & Node.DOCUMENT_POSITION_PRECEDING ? "zurueck" : "vor";
+  if (l.getAttribute("href") === location.hash) return ""; if (l.classList.contains("zurueck")) return "zurueck"; if (l.closest(".leiste, .tage")) return "gleich";
+  l.dataset.gedrueckt = ""; return "tiefer";
 }
-function mitUebergang(malen) {
+function mitUebergang(malen, alt = "") {
   const r = richtung; richtung = ""; if (!r || !document.startViewTransition || document.hidden || ohneBewegung()) return malen();
-  let gemalt = false; const einmal = () => { if (!gemalt) { gemalt = true; malen(); } };
+  let gemalt = false; const einmal = () => { if (gemalt) return; gemalt = true; malen(); if (r === "zurueck") document.querySelectorAll("main .liste>li>a").forEach(a => { if (a.getAttribute("href") === alt) a.dataset.war = ""; }); };
   document.documentElement.dataset.weg = r; const u = document.startViewTransition(einmal); u.ready.catch(() => { }); u.finished.catch(() => { });
   setTimeout(() => { if (!gemalt) { u.skipTransition(); einmal(); } }, 250);                 // die Seite erscheint auch dann, wenn das Gerät gerade nichts bewegt
 }
+document.addEventListener("touchstart", () => { }, { passive: true });                  // sonst zeigt das iPhone gedrückte Zeilen nicht an
 /* Aufklappen und Zuklappen gleitet, statt zu springen */
 function klappen(d, auf) {
   if (ohneBewegung() || !d.animate) { d.open = auf; return; }
@@ -92,10 +94,10 @@ function seiteRoute() {
     <div style="height:18px"></div>${landkarte()}<p class="klein leise" style="margin-top:8px">Vereinfacht gezeichnet. Ein Tipp auf einen Ort öffnet die Tipps dazu.</p>
     <section class="etappe" style="--b:var(--o-0)"><h2><span class="band"></span>Anreise</h2><ul class="liste">${I.tage.filter(t => !t.ort).map(zeile).join("")}</ul></section>${I.orte.map(etappe).join("")}</main>`;
 }
-/* Was in der Gegend am häufigsten empfohlen wird, reine Zählung der Quellen. Höchstens zwei Ziele je Thema, sonst stünden oft nur Strände da */
-function meistgenannt(l) {
-  const n = {}; return l.filter(e => e.plan === "opt" && saldo(e) >= 3).sort((a, b) => saldo(b) - saldo(a) || b.pro - a.pro || (a.min || 99) - (b.min || 99)).filter(e => (n[e.kat] = (n[e.kat] || 0) + 1) <= 2).slice(0, 4);
-}
+/* Sterne nach Zahl der Quellen, Gegenstimmen abgezogen: drei ab zehn, zwei ab sechs, einer ab drei */
+const sterne = e => { const n = saldo(e); return n >= 10 ? 3 : n >= 6 ? 2 : n >= 3 ? 1 : 0; };
+const sternBild = n => n ? `<span class="sterne" role="img" aria-label="${n === 1 ? "ein Stern" : n + " Sterne"}">${"★".repeat(n)}</span> ` : "";
+const nachSternen = l => [...l].sort((a, b) => sterne(b) - sterne(a) || saldo(b) - saldo(a) || wert(b) - wert(a) || (a.min || 99) - (b.min || 99));
 
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const db = () => new Promise((ok, nein) => { const r = indexedDB.open("familie", 1); r.onupgradeneeded = () => r.result.createObjectStore("s"); r.onsuccess = () => ok(r.result); r.onerror = () => nein(r.error); });
@@ -360,7 +362,6 @@ function seiteFotos() {
   return `${kopf("Fotos & Videos", n ? `${medien(T.fotos)} von unterwegs${tage.length > 1 ? ", die neuesten Tage oben" : ""}. ${T.fotos.some(f => f.m) ? "Zum Ansehen" : "Zum Vergrößern"} antippen.` : "")}${sprung}<main class="breite">${alben() || `<p style="margin-top:24px">Noch ist hier nichts zu sehen. Sobald wir Fotos oder Videos hochladen, erscheinen sie hier.</p>`}</main>`;
 }
 const ART = { Strand: "Strände", Ausflug: "Ausflüge", Aussicht: "Schöne Aussichten", Essen: "Essen und Trinken", Abend: "Am Abend" };
-const ART1 = { Strand: "Strand", Ausflug: "Ausflug", Aussicht: "Aussicht", Essen: "Essen", Abend: "Am Abend" };
 const kurzName = e => e.name.split(",")[0];
 const vorschau = l => { const n = l.map(kurzName); return n.length > 3 ? `${n[0]}, ${n[1]} und ${n.length - 2} weitere` : n.length > 1 ? `${n.slice(0, -1).join(", ")} und ${n.at(-1)}` : n[0]; };
 const orteListe = () => `${kopf("Sehenswertes", "Was es an unseren Stationen noch alles gibt.")}<main class="breite"><div style="height:10px"></div><ul class="liste">${I.orte.map(o => `<li><a href="#/orte/${o.id}"><span class="band" style="${farbe(o.id)};margin:0;height:52px;width:8px"></span><span class="mitte"><b>${h(o.name)}</b><span class="leise">${h(o.lockt)}</span></span></a></li>`).join("")}</ul></main>`;
@@ -369,13 +370,12 @@ function seiteOrte(id) {
   const stelle = e => { const t = tagVon(e.tage[0]), i = t?.programm.findIndex(p => p.k === e.karte) ?? -1; return i >= 0 ? i + 11 : t?.titel === kurzName(e) ? 10 : 99; };      // am selben Tag in der Reihenfolge des Tagesplans
   const rang = e => e.oft ? "0" : e.tage.length ? e.tage[0] + stelle(e) : "9";
   const fest = o.tipps.filter(e => e.plan).sort((a, b) => rang(a).localeCompare(rang(b))), rest = o.tipps.filter(e => !e.plan), bilderHier = alleFotos().filter(f => tagVon(f.d).ort === id);
-  const vorhaben = e => `<details class="reihe"><summary><span class="tab leise wann">${e.oft ? "öfter" : e.tage.length ? kurzDatum(e.tage[0]) : "vielleicht"}</span><span class="mitte"><b>${h(kurzName(e))}</b><small>${ART1[e.kat]}</small></span></summary><div class="innen"><p>${h(e.text)}</p><p class="fuss">${kLink(e.karte)}${e.tage.length ? verweis("Tagesplan", "#/heute/" + e.tage[0]) : ""}</p></div></details>`;
-  const tipp = e => `<li><h3>${h(e.name)}</h3><p>${h(e.text)}</p><p class="fuss">${kLink(e.karte)}</p></li>`;
-  const gruppe = ([k, titel]) => { const l = rest.filter(e => e.kat === k); return l.length ? `<details class="reihe rubrik"><summary><span class="mitte"><b>${titel}</b><small>${h(vorschau(l))}</small></span></summary><ul class="raster tipps">${l.map(tipp).join("")}</ul>${l.length > 2 ? `<button type="button" class="link zuklappen" data-zuklappen>${titel} zuklappen</button>` : ""}</details>` : ""; };
+  const wann = e => e.oft ? "immer wieder" : e.tage.length ? kurzDatum(e.tage[0]) : "vielleicht";
+  const tipp = e => `<li><h3>${h(e.name)}</h3>${e.plan ? `<p><span class="marke ja">Haben wir vor, ${wann(e)}</span></p>` : ""}<p>${h(e.text)}</p><p class="fuss">${kLink(e.karte)}${e.plan && e.tage.length ? verweis("Tagesplan", "#/heute/" + e.tage[0]) : ""}</p></li>`;
+  const gruppe = ([k, titel]) => { const vor = fest.filter(e => e.kat === k), l = [...vor, ...rest.filter(e => e.kat === k)]; return l.length ? `<details class="reihe rubrik"><summary><span class="mitte"><b>${titel}</b><small>${h(vorschau(l))}</small>${vor.length ? `<small class="ja">${vor.length === l.length ? (l.length === 1 ? "Haben wir vor" : "Haben wir alles vor") : `${vor.length} davon haben wir vor`}</small>` : ""}</span></summary><ul class="raster tipps">${l.map(tipp).join("")}</ul>${l.length > 2 ? `<button type="button" class="link zuklappen" data-zuklappen>${titel} zuklappen</button>` : ""}</details>` : ""; };
   return `${kopf(o.name, o.satz, ["Sehenswertes", "#/orte"], spanne(o))}<div class="baender" aria-hidden="true"><i style="${farbe(id)};flex:1"></i></div><main class="breite" style="${farbe(id)}">
     ${bilderHier.length ? `<h2>Unsere Fotos von hier</h2>${fotoRaster(bilderHier.slice(-3).reverse(), false)}${bilderHier.length > 3 ? `<p class="fuss">${verweis(`Alle ${medien(T.fotos)} ansehen`, "#/fotos")}</p>` : ""}` : ""}
-    ${rest.length ? `<h2>Das gibt es hier</h2><p class="leise">Auch schön, aber dafür reicht unsere Zeit eher nicht. Unser Plan steht ganz unten.</p><div class="gruppe-auf">${Object.entries(ART).map(gruppe).join("")}</div>` : ""}
-    ${fest.length ? `<div class="gruppe-auf vorhaben"><details class="reihe"><summary><span class="mitte"><b>Das haben wir hier vor</b><small>${h(vorschau(fest))}</small></span></summary><div class="innen">${fest.map(vorhaben).join("")}</div></details></div>` : ""}</main>`;
+    <h2>Das gibt es hier</h2><p class="leise">Was wir vorhaben, ist <span class="marke ja">grün</span> markiert.</p><div class="gruppe-auf">${Object.entries(ART).map(gruppe).join("")}</div></main>`;
 }
 
 /* ---------- Navigation ---------- */
@@ -390,7 +390,7 @@ let gezeichnet = "", hoch = false;
 function zeigen(ev) {
   const war = ev && history.state;                       // gesetzt: über Zurück hierher gekommen, dann dieselbe Stelle zeigen
   if (ev && !war) history.replaceState(hoch ? {} : { von: new URL(ev.oldURL).hash || "#/heute" }, "");
-  hoch = false; mitUebergang(() => malen(ev, war));
+  hoch = false; mitUebergang(() => malen(ev, war), ev && new URL(ev.oldURL).hash);
 }
 function malen(ev, war) {
   const [, s = "heute", arg] = (location.hash || "#/heute").split("/"), seite = SEITEN[s] ? s : "heute"; gezeichnet = datum(jetzt());
