@@ -36,20 +36,22 @@ const extern = u => /^https?:/.test(u);
 const BLATT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2.750h8L18.500 7.250V21.250H6zM13.750 3v4.500h4.500M9 12.500h6.500M9 16.500h6.500"/></svg>';
 const verweis = (text, ziel, klasse = "") => ziel.startsWith("#/ticket/") ? `<a class="ticket" href="${h(ziel)}">${BLATT}<span>${h(text)}</span><small>PDF</small></a>` : `<a${klasse ? ` class="${klasse}"` : ""} href="${h(ziel)}"${extern(ziel) ? ' target="_blank" rel="noopener noreferrer"' : ""}>${h(text)}</a>`;
 const kLink = q => q ? verweis("Karte", karteLink(q)) : "";
-/* Ruhige Übergänge: Eine neue Seite kommt ein kleines Stück von der Seite herein, zurück andersherum, die Bereiche unten blenden nur über.
-   Nur nach einem Antippen. Beim Wischen bewegt das Gerät die Seite schon selbst. Ältere Geräte wechseln wie bisher ohne Bewegung. */
+/* Übergänge wie in iPhone-Apps: Eine Ebene tiefer schiebt sich die neue Seite von rechts über die alte, zurück gleitet sie nach rechts hinaus.
+   Auf gleicher Ebene (Leiste unten, Tage oben) wird nur kurz übergeblendet. Die angetippte Zeile bleibt dabei markiert, beim Zurück verblasst die Markierung.
+   Beim Wischen bewegt das Gerät die Seite selbst. Ältere Geräte wechseln ohne Bewegung. */
 let richtung = "";
 const ohneBewegung = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
 function wohin(l) {
-  if (l.getAttribute("href") === location.hash) return ""; if (l.classList.contains("zurueck")) return "zurueck"; if (l.closest(".leiste")) return "wechsel";
-  const jetzig = l.closest(".tage")?.querySelector("[aria-current]"); return jetzig && jetzig.compareDocumentPosition(l) & Node.DOCUMENT_POSITION_PRECEDING ? "zurueck" : "vor";
+  if (l.getAttribute("href") === location.hash) return ""; if (l.classList.contains("zurueck")) return "zurueck"; if (l.closest(".leiste, .tage")) return "gleich";
+  l.dataset.gedrueckt = ""; return "tiefer";
 }
-function mitUebergang(malen) {
+function mitUebergang(malen, alt = "") {
   const r = richtung; richtung = ""; if (!r || !document.startViewTransition || document.hidden || ohneBewegung()) return malen();
-  let gemalt = false; const einmal = () => { if (!gemalt) { gemalt = true; malen(); } };
+  let gemalt = false; const einmal = () => { if (gemalt) return; gemalt = true; malen(); if (r === "zurueck") document.querySelectorAll("main .liste>li>a").forEach(a => { if (a.getAttribute("href") === alt) a.dataset.war = ""; }); };
   document.documentElement.dataset.weg = r; const u = document.startViewTransition(einmal); u.ready.catch(() => { }); u.finished.catch(() => { });
   setTimeout(() => { if (!gemalt) { u.skipTransition(); einmal(); } }, 250);                 // die Seite erscheint auch dann, wenn das Gerät gerade nichts bewegt
 }
+document.addEventListener("touchstart", () => { }, { passive: true });                  // sonst zeigt das iPhone gedrückte Zeilen nicht an
 /* Aufklappen und Zuklappen gleitet, statt zu springen */
 function klappen(d, auf) {
   if (ohneBewegung() || !d.animate) { d.open = auf; return; }
@@ -290,12 +292,12 @@ function seiteRoute() {
     <div style="height:18px"></div>${landkarte()}<p class="klein leise" style="margin-top:8px">Vereinfacht gezeichnet. Ein Tipp auf einen Ort öffnet die Tipps dazu.</p>
     <section class="etappe" style="--b:var(--o-0)"><h2><span class="band"></span>Anreise</h2><ul class="liste">${I.tage.filter(t => !t.ort).map(zeile).join("")}</ul></section>${I.orte.map(etappe).join("")}</main>`;
 }
-/* Was in der Gegend am häufigsten empfohlen wird, reine Zählung der Quellen. Höchstens zwei Ziele je Thema, sonst stünden oft nur Strände da */
-function meistgenannt(l) {
-  const n = {}; return l.filter(e => e.plan === "opt" && saldo(e) >= 3).sort((a, b) => saldo(b) - saldo(a) || b.pro - a.pro || (a.min || 99) - (b.min || 99)).filter(e => (n[e.kat] = (n[e.kat] || 0) + 1) <= 2).slice(0, 4);
-}
-const tippOrte = () => `<ul class="liste">${I.orte.map(o => `<li><a href="#/orte/${o.id}"><span class="band" style="${farbe(o.id)};margin:0;height:52px;width:8px"></span><span class="mitte"><b>${h(o.name)}</b><span class="leise tab">${spanne(o)}${I.tage.some(t => t.ort === o.id && t.d === datum(jetzt())) ? ', <span class="marke ja">hier seid ihr gerade</span>' : ""}</span><span class="leise">${meistgenannt(o.empfehlungen).slice(0, 3).map(e => h(kurzName(e))).join(", ")}</span></span></a></li>`).join("")}</ul>`;
-const grundlage = () => `<p><b>Quellen.</b> Vor der Reise habe ich Videos, Blogs und Foren ausgewertet und gezählt, wer etwas empfiehlt und wer abrät. Oben steht, was die meisten empfehlen, höchstens zwei Ziele je Thema. Einige Lokale und Cafés kenne ich nur über Google-Bewertungen, dort steht dann die Note.</p>
+/* Sterne nach Zahl der Quellen, Gegenstimmen abgezogen: drei ab zehn, zwei ab sechs, einer ab drei */
+const sterne = e => { const n = saldo(e); return n >= 10 ? 3 : n >= 6 ? 2 : n >= 3 ? 1 : 0; };
+const sternBild = n => n ? `<span class="sterne" role="img" aria-label="${n === 1 ? "ein Stern" : n + " Sterne"}">${"★".repeat(n)}</span> ` : "";
+const nachSternen = l => [...l].sort((a, b) => sterne(b) - sterne(a) || saldo(b) - saldo(a) || wert(b) - wert(a) || (a.min || 99) - (b.min || 99));
+const tippOrte = () => `<ul class="liste">${I.orte.map(o => `<li><a href="#/orte/${o.id}"><span class="band" style="${farbe(o.id)};margin:0;height:52px;width:8px"></span><span class="mitte"><b>${h(o.name)}</b><span class="leise tab">${spanne(o)}${I.tage.some(t => t.ort === o.id && t.d === datum(jetzt())) ? ', <span class="marke ja">hier seid ihr gerade</span>' : ""}</span><span class="leise">${nachSternen(o.empfehlungen.filter(e => e.plan !== "nein")).slice(0, 3).map(e => h(kurzName(e))).join(", ")}</span></span></a></li>`).join("")}</ul>`;
+const grundlage = () => `<p><b>Quellen.</b> Vor der Reise habe ich Videos, Blogs und Foren ausgewertet und gezählt, wer etwas empfiehlt und wer abrät. ★★★ heißt: mindestens zehn Quellen raten dazu, ★★ sechs, ★ drei. Gegenstimmen sind abgezogen. Einige Lokale und Cafés kenne ich nur über Google-Bewertungen, dort steht dann die Note.</p>
   <p><b>Lücken.</b> Vollständig ist das nicht. Was niemand erwähnt hat oder ganz neu ist, fehlt. ${h(I.meta.methode)}</p>`;
 const seiteOrte = () => `${kopf("Tipps", "Was in jeder Gegend am häufigsten empfohlen wird.")}${baender()}<main class="breite"><div style="height:18px"></div>${tippOrte()}
   <details class="planb" style="margin-top:26px"><summary>Worauf die Tipps beruhen</summary><div class="innen">${grundlage()}</div></details></main>`;
@@ -310,28 +312,26 @@ function wert(e) {
 const ortTage = o => { const t = I.tage.filter(t => t.ort === o.id).map(t => t.d).filter(d => d !== I.tage.at(-1).d); if (o.empfehlungen.some(e => e.tage.includes(o.bis))) t.push(o.bis); return t.length > 1 ? t : []; };
 let wahl = { ort: "", tag: "alle" };
 const kurzName = e => e.name.split(/[,:]/)[0];
-const saldo = e => (e.pro || 0) - (e.contra || 0), THEMA = { Strand: "Strand", Aussicht: "Aussicht", Essen: "Essen", Ausflug: "Ausflug", Abend: "Am Abend" };
+const saldo = e => (e.pro || 0) - (e.contra || 0);
 const RUBRIKEN = [["Strand", "Strände"], ["Aussicht", "Aussichten"], ["Essen", "Essen und Cafés"], ["Ausflug", "Ausflüge"], ["Abend", "Am Abend"]];
 const stimmen = e => [e.pro ? `${e.pro === 1 ? "Eine Quelle empfiehlt" : `${e.pro} Quellen empfehlen`} es${e.contra ? `, ${e.contra === 1 ? "eine rät" : `${e.contra} raten`} ab` : ""}.` : e.contra ? `${e.contra === 1 ? "Eine Quelle rät" : `${e.contra} Quellen raten`} ab.` : e.google ? "Nur über Google gefunden." : "", e.google ? `Google ${h(e.google)}.` : ""].filter(Boolean).join(" ");
-const belegt = e => e.pro ? `${e.pro} ${e.pro === 1 ? "Quelle" : "Quellen"}` : e.google ? `Google ${h(e.google.split(" ")[0])}` : "";
-const tippReihe = (e, thema = false) => `<details class="reihe"><summary><span class="mitte"><b>${h(e.name)}</b><small>${[thema ? THEMA[e.kat] : "", e.min ? `${e.min} min` : "", e.plan === "ja" ? `<span class="marke ja">${e.wann && e.wann !== "täglich" ? h(e.wann) : "im Plan"}</span>` : belegt(e)].filter(Boolean).join(" · ")}</small></span></summary><div class="innen"><p>${h(e.text)}</p>${e.vorbehalt ? `<p class="leise">${h(e.vorbehalt)}</p>` : ""}<p class="klein leise">${[e.min ? `${e.min} Minuten mit dem Roller.` : "", stimmen(e)].filter(Boolean).join(" ")}</p>${e.karte ? `<p class="fuss">${kLink(e.karte)}</p>` : ""}</div></details>`;
-const namenKurz = l => { const n = l.map(kurzName); return n.length > 3 ? `${n[0]}, ${n[1]} und ${n.length - 2} weitere` : n.length > 1 ? `${n.slice(0, -1).join(", ")} und ${n.at(-1)}` : n[0]; };
-const rubrik = (titel, l) => l.length ? `<details class="reihe rubrik"><summary><span class="mitte"><b>${titel}</b><small>${h(namenKurz(l))}</small></span></summary><div class="innen">${l.map(e => tippReihe(e)).join("")}</div></details>` : "";
+const belegt = e => e.pro ? `${e.pro} ${e.pro === 1 ? "Quelle" : "Quellen"}${e.contra ? `, ${e.contra} dagegen` : ""}` : e.google ? `Google ${h(e.google.split(" ")[0])}` : "";
+const tippReihe = e => `<details class="reihe"><summary><span class="mitte"><b>${h(e.name)}</b><small>${sternBild(sterne(e))}${[e.min ? `${e.min} min` : "", e.plan === "ja" ? `<span class="marke ja">im Plan${e.wann && e.wann !== "täglich" ? ` ${h(e.wann)}` : ""}</span>` : belegt(e)].filter(Boolean).join(" · ")}</small></span></summary><div class="innen"><p>${h(e.text)}</p>${e.vorbehalt ? `<p class="leise">${h(e.vorbehalt)}</p>` : ""}<p class="klein leise">${[e.min ? `${e.min} Minuten mit dem Roller.` : "", stimmen(e)].filter(Boolean).join(" ")}</p>${e.karte ? `<p class="fuss">${kLink(e.karte)}</p>` : ""}</div></details>`;
+const ZEIGEN = 3;                                                                   // je Thema gleich zu sehen, der Rest beim Antippen
+const thema = (titel, l) => { const mehr = l.slice(ZEIGEN); return !l.length ? "" : `<section class="thema"><h2>${titel}</h2><div class="rubriken">${l.slice(0, mehr.length === 1 ? ZEIGEN + 1 : ZEIGEN).map(tippReihe).join("")}${mehr.length > 1 ? `<details class="reihe rest"><summary><span class="mitte"><small>${mehr.length} weitere${mehr.some(e => e.plan === "ja") ? `, <span class="marke ja">${mehr.filter(e => e.plan === "ja").length} im Plan</span>` : ""}</small></span></summary><div class="innen">${mehr.map(tippReihe).join("")}</div></details>` : ""}</div></section>`; };
 /* Roller mieten und Sport: je Ort die beste Wahl zuerst, danach Alternativen */
 const VORORT = [["Roller", "roller", "Roller mieten"], ["Sport", "sport", "Sport und Fitness"]];
 const vorOrtKarte = l => `<div class="option"><div class="oben"><h3>${h(l.name)}</h3><span class="preis">${h(l.preis)}</span></div>${l.empf ? '<p><span class="marke ja">Empfehlung</span></p>' : ""}<p class="klein leise">${h(l.weg)}. Google ${h(l.note)}</p><p>${h(l.text)}</p><p class="fuss">${kLink(l.karte)}${l.wa ? verweis("WhatsApp", "https://wa.me/" + nr(l.tel).slice(1)) : ruf(l.tel)}${l.link ? verweis("Website", l.link) : ""}</p></div>`;
 const vorOrt = v => `<p>${h(v.text)}</p>${v.laeden.map(vorOrtKarte).join("")}${v.meiden ? `<p class="leise meiden"><b>Lieber meiden.</b> ${h(v.meiden)}</p>` : ""}`;
-/* Oben die meistgenannten Ziele, darunter alles Übrige nach Themen. Geplantes steht im Tagesplan und hier nur als eine Zeile */
+/* Eine Liste je Thema, das Meistempfohlene oben. Was im Plan steht, ist darin grün markiert */
 const aufzaehlung = l => l.length > 1 ? `${l.slice(0, -1).join(", ")} und ${l.at(-1)}` : l[0];
 function tippListe(o) {
-  const { tag } = wahl, T = tag !== "alle" ? I.tage.find(t => t.d === tag) : null, folge = l => l.sort((a, b) => wert(b) - wert(a) || (a.min || 99) - (b.min || 99));
+  const { tag } = wahl, T = tag !== "alle" ? I.tage.find(t => t.d === tag) : null;
   const passt = e => !T || e.tage.includes(tag) || (!e.tage.length && (!o.kurz[tag] || /Abend|Essen/.test(e.kat) || (e.min && e.min <= 15)));
-  const offen = o.empfehlungen.filter(e => e.plan === "opt"), top = meistgenannt(offen.filter(passt)), l = folge(offen.filter(e => passt(e) && !top.includes(e))), weg = offen.length - l.length - top.length;
-  const plan = o.empfehlungen.filter(e => e.plan === "ja"), auch = plan.filter(e => saldo(e) >= Math.max(3, top.length ? saldo(top.at(-1)) : 3)).sort((a, b) => saldo(b) - saldo(a)).slice(0, 3);
-  return `${T ? `<p class="tagzeile leise">Passend zu ${kurzDatum(tag)} ${h(T.titel)}. ${h(o.kurz[tag] || "")} ${verweis("Tagesplan", "#/heute/" + tag)}</p>` : ""}
-    ${top.length ? `<h2>Am häufigsten empfohlen</h2>${auch.length && !T ? `<p class="leise">Ebenso oft genannt und schon im Plan: ${h(aufzaehlung(auch.map(kurzName)))}.</p>` : ""}<div class="rubriken">${top.map(e => tippReihe(e, true)).join("")}</div>` : ""}
-    ${l.length || plan.length ? `<h2>Stöbern</h2><div class="rubriken">${RUBRIKEN.map(([k, t]) => rubrik(t, l.filter(e => e.kat === k))).join("")}${T ? "" : rubrik("Schon in eurem Plan", folge(plan).sort((a, b) => (a.tage[0] || "9").localeCompare(b.tage[0] || "9")))}</div>` : ""}
-    ${weg ? `<p class="leise klein" style="margin-top:10px">${weg === 1 ? "Ein weiterer Tipp passt" : `${weg} weitere Tipps passen`} besser an einem anderen Tag.</p>` : ""}`;
+  const alle = o.empfehlungen.filter(e => e.plan !== "nein"), l = nachSternen(alle.filter(passt)), weg = alle.length - l.length;
+  return `${T ? `<p class="tagzeile leise">Passend zu ${kurzDatum(tag)} ${h(T.titel)}. ${h(o.kurz[tag] || "")} ${verweis("Tagesplan", "#/heute/" + tag)}</p>` : `<p class="tagzeile leise">${sternBild(3)}empfehlen mindestens zehn Quellen, ${sternBild(2)}sechs, ${sternBild(1)}drei.</p>`}
+    ${RUBRIKEN.map(([k, t]) => thema(t, l.filter(e => e.kat === k))).join("")}
+    ${weg ? `<p class="leise klein" style="margin-top:14px">${weg === 1 ? "Ein weiterer Tipp passt" : `${weg} weitere Tipps passen`} besser an einem anderen Tag.</p>` : ""}`;
 }
 function seiteOrt(id, tag) {
   const o = ortVon(id); if (!o) return seiteOrte();
@@ -347,7 +347,7 @@ function seiteOrt(id, tag) {
     <div class="rubriken" style="margin-top:30px"><details class="reihe wissen"><summary><span class="mitte"><b>Gut zu wissen</b><small>${aufzaehlung([...(o.vorort ? VORORT.filter(([, k]) => o.vorort[k]).map(([k]) => k) : []), "Preise", "Klassiker", "Quellen"])}</small></span></summary><div class="innen">
     ${o.vorort ? VORORT.filter(([, k]) => o.vorort[k]).map(([, k, t]) => `<details id="v-${k}"><summary>${t}</summary><div class="innen">${k === "roller" ? gemietet.map(buchungKarte).join("") : ""}${vorOrt(o.vorort[k])}</div></details>`).join("") : ""}
     ${mehr("Über " + h(o.name), `${o.intro.map(p => `<p>${h(p)}</p>`).join("")}<p>${h(o.lage)}</p><p>${h(o.roller)}</p>${tauchen ? `<p class="fuss">${verweis(`Tauchen: ${tauchen.label}`, "#/tauchen/" + id)}</p>` : ""}`)}
-    ${o.klassiker.length ? mehr(`Klassiker im Für und Wider (${o.klassiker.length})`, o.klassiker.map(k => `<article class="streit"><h3>${h(k.name)}</h3><dl><dt>Dafür</dt><dd>${h(k.dafuer)}</dd><dt>Dagegen</dt><dd>${h(k.dagegen)}</dd></dl><p class="urteil">${urteil(k)}</p></article>`).join("") + (aus.length ? `<h4>Lieber auslassen</h4>${aus.map(e => tippReihe(e)).join("")}` : "")) : ""}
+    ${o.klassiker.length ? mehr(`Klassiker im Für und Wider (${o.klassiker.length})`, o.klassiker.map(k => `<article class="streit"><h3>${h(k.name)}</h3><dl><dt>Dafür</dt><dd>${h(k.dafuer)}</dd><dt>Dagegen</dt><dd>${h(k.dagegen)}</dd></dl><p class="urteil">${urteil(k)}</p></article>`).join("") + (aus.length ? `<h4>Lieber auslassen</h4>${aus.map(tippReihe).join("")}` : "")) : ""}
     ${mehr("Worauf ihr achten solltet", `<ul class="hinweise">${o.fallen.map(([a, b]) => `<li><b>${h(a)}.</b> ${h(b)}</li>`).join("")}</ul>`)}
     ${mehr("Preise", `<table class="preise">${o.preise.map(([a, b, c]) => `<tr><td>${h(a)}</td><td>${h(b)}<small>${h(c)}</small></td></tr>`).join("")}</table>`)}
     ${mehr(`Worauf die Tipps beruhen (${o.quellen.length} Quellen)`, `${grundlage()}<p style="margin-top:14px"><b>Wo sich die Quellen widersprechen</b></p>${punkteListe(o.widersprueche, id)}<ul class="quellen" style="margin-top:14px">${o.quellen.map(q => `<li>${verweis(q[1] + ": " + q[2], q[4])} <span class="leise">${h(q[0])}, ${h(q[3])}</span></li>`).join("")}</ul>`)}
@@ -699,7 +699,7 @@ let gezeichnet = 0, hoch = false;                        // hoch: über das fest
 function zeigen(ev) {
   const war = ev && history.state;                       // gesetzt: über Zurück oder Vor hierher gekommen, sonst neu geöffnet
   if (ev && !war) history.replaceState(hoch ? {} : { von: new URL(ev.oldURL).hash || "#/heute" }, "");
-  hoch = false; mitUebergang(() => malen(ev, war));
+  hoch = false; mitUebergang(() => malen(ev, war), ev && new URL(ev.oldURL).hash);
 }
 function malen(ev, war) {
   if (ev) bearbeitet = offen = "";

@@ -1,7 +1,7 @@
 :root{
   --grund:#edf3f2;--flaeche:#fff;--flaeche2:#f5f9f8;--tinte:#10282f;--tinte2:#4a646b;--linie:#d0dddc;
   --link:#0a6172;--panel:#0b3b47;--panel2:#0f4d5b;--wasser:#2ba3b2;--land:#2d6a5e;--auf-panel:#f0f8f7;--auf-panel2:#b3d0d3;
-  --warn-bg:#fff3d9;--warn-tinte:#5c3d00;--gut:#0c6b3f;--offen:#a3400c;
+  --warn-bg:#fff3d9;--warn-tinte:#5c3d00;--gut:#0c6b3f;--stern:#b97700;--druck:#d9e4e3;--offen:#a3400c;
   --o-1:#257de0;--o-2:#f47230;--o-3:#00b894;--o-4:#f2a600;--o-5:#ee7fac;--o-6:#008a17;--o-0:#7d9297;
   --schrift:"Avenir Next","Avenir","Segoe UI",system-ui,sans-serif;
   --schmal:"Avenir Next Condensed","Avenir Next","Arial Narrow",system-ui,sans-serif;
@@ -10,14 +10,14 @@
 @media (prefers-color-scheme:dark){:root:not([data-modus="hell"]){
   --grund:#07161b;--flaeche:#0f242b;--flaeche2:#132d35;--tinte:#e6f0ef;--tinte2:#9fb6b9;--linie:#23414a;
   --link:#74d0dc;--land:#255249;--panel:#082c36;--panel2:#0c3b47;--wasser:#1f8b9a;
-  --warn-bg:#3a2c0c;--warn-tinte:#ffe2a3;--gut:#6fd6a3;--offen:#ffab7c;
+  --warn-bg:#3a2c0c;--warn-tinte:#ffe2a3;--gut:#6fd6a3;--stern:#f0b63c;--druck:#173039;--offen:#ffab7c;
   --o-1:#338ced;--o-2:#e76624;--o-3:#00a888;--o-4:#d28e05;--o-5:#e24d8b;--o-6:#0aac23;
   color-scheme:dark;
 }}
 :root[data-modus="dunkel"]{
   --grund:#07161b;--flaeche:#0f242b;--flaeche2:#132d35;--tinte:#e6f0ef;--tinte2:#9fb6b9;--linie:#23414a;
   --link:#74d0dc;--land:#255249;--panel:#082c36;--panel2:#0c3b47;--wasser:#1f8b9a;
-  --warn-bg:#3a2c0c;--warn-tinte:#ffe2a3;--gut:#6fd6a3;--offen:#ffab7c;
+  --warn-bg:#3a2c0c;--warn-tinte:#ffe2a3;--gut:#6fd6a3;--stern:#f0b63c;--druck:#173039;--offen:#ffab7c;
   --o-1:#338ced;--o-2:#e76624;--o-3:#00a888;--o-4:#d28e05;--o-5:#e24d8b;--o-6:#0aac23;
   color-scheme:dark;
 }
@@ -353,16 +353,27 @@ a.ticket small{font-size:11px;font-weight:700;letter-spacing:.04em;padding:1px 5
 .ticketliste{list-style:none;margin:0;padding:0}
 .ticketliste a{display:flex;align-items:center;min-height:44px;padding:4px 0;font-weight:400}
 .ticketliste a span{flex:1}
-/* Ruhige Seitenwechsel: kurzer Weg, schnell vorbei, die Leiste unten bleibt stehen */
+/* Seitenwechsel wie auf dem iPhone, die Leiste unten bleibt stehen */
 .leiste{view-transition-name:leiste}
-::view-transition-group(*){animation-duration:.27s}
-::view-transition-old(root){animation:geht .07s linear both}
-::view-transition-new(root){animation:kommt .22s cubic-bezier(.2,.7,.3,1) .05s both}
+::view-transition-image-pair(root){isolation:auto}
+::view-transition-old(root),::view-transition-new(root){mix-blend-mode:normal;animation:none}
+::view-transition-group(leiste){animation:none}
 ::view-transition-old(leiste){display:none}
 ::view-transition-new(leiste){animation:none}
-[data-weg=vor]{--weg:26px}[data-weg=zurueck]{--weg:-26px}[data-weg=wechsel]{--weg:0px}
-@keyframes geht{to{opacity:0}}
-@keyframes kommt{from{opacity:0;transform:translateX(var(--weg,0px))}}
+[data-weg=gleich]::view-transition-new(root){animation:kommt .16s ease-out both}
+[data-weg=tiefer]::view-transition-new(root){animation:von-rechts .44s cubic-bezier(.32,.72,0,1) both;box-shadow:0 0 26px rgba(0,0,0,.28)}
+[data-weg=tiefer]::view-transition-old(root){animation:nach-links .44s cubic-bezier(.32,.72,0,1) both}
+[data-weg=zurueck]::view-transition-old(root){z-index:1;animation:von-rechts .44s cubic-bezier(.32,.72,0,1) reverse both;animation-timing-function:cubic-bezier(1,0,.68,.28);box-shadow:0 0 26px rgba(0,0,0,.28)}
+[data-weg=zurueck]::view-transition-new(root){animation:nach-links .44s reverse both;animation-timing-function:cubic-bezier(1,0,.68,.28)}
+@keyframes kommt{from{opacity:0}}
+@keyframes von-rechts{from{transform:translateX(100%)}}
+@keyframes nach-links{to{transform:translateX(-28%);filter:brightness(.88)}}
+.liste>li>a{-webkit-tap-highlight-color:transparent}
+.liste>li>a:active,.liste>li>a[data-gedrueckt]{background:var(--druck);box-shadow:-18px 0 0 var(--druck),18px 0 0 var(--druck)}
+.liste>li>a[data-war]{animation:war-hier .7s ease-out .1s backwards}
+@keyframes war-hier{from{background:var(--druck);box-shadow:-18px 0 0 var(--druck),18px 0 0 var(--druck)}to{background:transparent;box-shadow:-18px 0 0 transparent,18px 0 0 transparent}}
+.sterne{color:var(--stern);letter-spacing:1px}
+.thema h2{margin-bottom:0}
 .daumen{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.700;stroke-linejoin:round;flex:none}
 #familie .fotos .gefaellt{display:flex;align-items:center;gap:4px;color:var(--gut)}
 .gefaellt .daumen{width:15px;height:15px;stroke-width:2}
