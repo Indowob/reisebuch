@@ -94,7 +94,13 @@ function gezeitenZeiger() {
 
 /* ---------- Bausteine ---------- */
 const baender = () => `<div class="baender" aria-hidden="true">${I.orte.map(o => `<i style="${farbe(o.id)};flex:${o.naechte}"></i>`).join("")}</div>`;
-const kopf = (titel, text = "", mehr = "", zurueck = null) => `<header class="kopf"><div class="breite">${zurueck ? `<a class="zurueck" href="${zurueck[1]}">‹ ${h(zurueck[0])}</a>` : ""}<h1>${h(titel)}</h1>${text ? `<p>${h(text)}</p>` : ""}${mehr}</div></header>`;
+/* Der Link oben links führt dorthin zurück, wo man herkam (wie das Wischen). Nur ohne Vorgänger, etwa aus dem Kalender geöffnet, gilt das feste Ziel */
+const seitenName = ziel => {
+  const [, s = "heute", a] = ziel.split("/"), feste = { ticket: "Ticket", tauchen: "Tauchen", buchungen: "Buchungen", praktisch: "Praktisch", notfall: "Notfall", finanzen: "Finanzen", gaeste: "Wer mitliest", packen: "Vorher" };
+  return s === "heute" ? (a === "vorher" ? "Vorher" : I.tage.some(t => t.d === a) ? kurzDatum(a) : "Heute") : s === "orte" && ortVon(a) ? ortVon(a).name : feste[s] || NAV.find(n => n[0] === s)?.[1] || "Zurück";
+};
+const zurueckLink = fest => { const v = fest && history.state?.von; return !fest ? "" : `<a class="zurueck" href="${h(v || fest[1])}"${v ? " data-zurueck" : ""}>‹ ${h(v ? seitenName(v) : fest[0])}</a>`; };
+const kopf = (titel, text = "", mehr = "", zurueck = null) => `<header class="kopf"><div class="breite">${zurueckLink(zurueck)}<h1>${h(titel)}</h1>${text ? `<p>${h(text)}</p>` : ""}${mehr}</div></header>`;
 /* Gemeinsamer Stand: je Eintrag [an, Zeitpunkt], bei eigenen Punkten dazu {t: Text, l: Liste} oder {w: 1} für gelöscht. Vorgegebene Punkte stehen nur dann hier, wenn sie abgehakt, geändert (t) oder gelöscht (w) sind.
    Der jüngere Stand gewinnt, auf jedem Gerät gleich. Das gilt für alle Listen: Aufgaben, Packliste und Tauchen. */
 const GETEILT = "aufgaben", TEXTMAX = 160;
@@ -657,15 +663,19 @@ const SYM = {
 };
 const NAV = [["heute", "Heute"], ["route", "Überblick"], ["orte", "Tipps"], ["fahrten", "Fahrten"], ["tauchen", "Tauchen", "nur-breit"], ["buchungen", "Buchungen", "nur-breit"], ["praktisch", "Praktisch", "nur-breit"], ["mehr", "Mehr"]];
 const SEITEN = { heute: seiteHeute, route: seiteRoute, orte: (a, b) => a ? seiteOrt(a, b) : seiteOrte(), fahrten: seiteFahrten, tauchen: seiteTauchen, praktisch: seitePraktisch, notfall: seiteNotfall, finanzen: seiteFinanzen, buchungen: seiteBuchungen, ticket: seiteTicket, packen: seiteVorher, gaeste: () => I.gaeste ? seiteGaeste() : seiteMehr(), mehr: seiteMehr };
-let gezeichnet = 0;
+let gezeichnet = 0, hoch = false;                        // hoch: über das feste Ziel oben links geöffnet, dann nicht zurück zur Unterseite führen
 function zeigen(ev) {
   if (ev) bearbeitet = offen = "";
+  const war = ev && history.state;                       // gesetzt: über Zurück oder Vor hierher gekommen, sonst neu geöffnet
+  if (ev && !war) history.replaceState(hoch ? {} : { von: new URL(ev.oldURL).hash || "#/heute" }, "");
+  hoch = false;
   gezeichnet = jetzt();
   const [, s = "heute", arg, arg2] = (location.hash || "#/heute").split("/"), seite = SEITEN[s] ? s : "heute";
   const breit = matchMedia("(min-width:900px)").matches, aktiv = NAV.some(n => n[0] === seite && (breit || !n[2])) ? seite : "mehr";
   document.body.innerHTML = `${SEITEN[seite](arg, arg2)}<nav class="leiste" aria-label="Bereiche"><div>${NAV.map(([id, t, k]) => `<a href="#/${id}"${k ? ` class="${k}"` : ""}${id === aktiv ? ' aria-current="page"' : ""}><svg viewBox="0 0 24 24" aria-hidden="true">${SYM[id]}</svg>${t}</a>`).join("")}</div></nav>`;
   const el = seite === "fahrten" && arg ? document.getElementById(arg) : seite === "tauchen" && arg ? document.getElementById("t-" + arg) : seite === "orte" && arg2 && ev ? $("#umkreis") : null;
-  if (el) { if (el.tagName === "DETAILS") el.open = true; el.scrollIntoView(); } else if (ev) scrollTo(0, 0);
+  if (war?.auf) document.querySelectorAll("details").forEach((d, i) => { d.open = !!war.auf[i]; });
+  if (war) scrollTo(0, war.y || 0); else if (el) { if (el.tagName === "DETAILS") el.open = true; el.scrollIntoView(); } else if (ev) scrollTo(0, 0);
   auswahl = []; familieZeigen(); ticketZeigen();
   const t = $(".tage [aria-current]"); if (t) t.parentElement.scrollLeft = t.offsetLeft - t.parentElement.clientWidth / 2 + 25;
   const f = $(".filter [aria-pressed=true]"); if (f) f.parentElement.scrollLeft = f.offsetLeft - f.parentElement.offsetLeft - (f.parentElement.clientWidth - f.offsetWidth) / 2;
@@ -697,6 +707,12 @@ addEventListener("input", e => {
   if (!I) return; const zahl = geldZahl, fmt = v => isFinite(v) ? v.toFixed(2).replace(".", ",") : "";
   if (e.target.id === "thb") $("#eur").value = fmt(zahl(e.target.value) / I.meta.kurs);
   if (e.target.id === "eur") $("#thb").value = isFinite(zahl(e.target.value)) ? Math.round(zahl(e.target.value) * I.meta.kurs) : "";
+});
+addEventListener("click", e => {
+  const l = e.target.closest('a[href^="#/"]'); if (!l || !I) return;
+  if ("zurueck" in l.dataset) { e.preventDefault(); return history.back(); }
+  hoch = l.classList.contains("zurueck");
+  history.replaceState({ ...history.state, y: scrollY, auf: [...document.querySelectorAll("details")].map(d => d.open) }, "");      // Stelle merken, damit man beim Zurück wieder dort landet
 });
 addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
@@ -850,7 +866,7 @@ function neueFassung() {
     if (!document.hidden && Date.now() - zuletzt > 600000) { zuletzt = Date.now(); r.update().catch(() => { }); }
   })).catch(() => { });
 }
-function los(inhalt) { I = inhalt; document.title = inhalt.meta.titel + " " + inhalt.meta.jahr; addEventListener("hashchange", zeigen); zeigen(); if (I.familie) schlangeLesen().then(familieZeigen); abgleichStarten(); }
+function los(inhalt) { I = inhalt; history.scrollRestoration = "manual"; document.title = inhalt.meta.titel + " " + inhalt.meta.jahr; addEventListener("hashchange", zeigen); zeigen(); if (I.familie) schlangeLesen().then(familieZeigen); abgleichStarten(); }
 (async () => {
   modus(speicher.lies("modus"));
   if (window.VORSCHAU) return los(window.VORSCHAU);
