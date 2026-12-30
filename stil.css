@@ -106,6 +106,7 @@ dd{margin:0;min-width:0}
 .tagzeile{margin:12px 0 0}
 .filter button,.wahl button{flex:none;border:1px solid var(--linie);background:var(--flaeche);border-radius:22px;padding:0 16px;min-height:44px;cursor:pointer}
 .filter button[aria-pressed=true],.wahl button[aria-pressed=true]{background:var(--tinte);color:var(--grund);border-color:var(--tinte)}
+.rubriken{border-top:1px solid var(--linie);margin-top:10px}
 .wahl{display:flex;flex-wrap:wrap;gap:8px}
 /* Aufklappbare Zeilen: erst die Übersicht, Einzelheiten beim Antippen */
 .reihe{display:block;border-top:0;border-bottom:1px solid var(--linie)}
@@ -196,7 +197,9 @@ details:last-of-type{border-bottom:1px solid var(--linie)}
 summary{cursor:pointer;padding:12px 0;min-height:48px;font:700 20px/1.25 var(--schmal);list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px}
 summary::-webkit-details-marker{display:none}
 summary::after{content:"";width:9px;height:9px;border:solid var(--tinte2);border-width:0 2px 2px 0;transform:rotate(45deg);margin:-4px 5px 0 0;flex:none}
-details[open]>summary::after{transform:rotate(225deg);margin-top:4px}
+details[data-klappt]{overflow:hidden}
+summary::after{transition:transform .2s}
+details[open]:not([data-klappt=zu])>summary::after{transform:rotate(225deg);margin-top:4px}
 details .innen{padding:0 0 14px}
 /* Aufgeklapptes ist ein eigenes Feld mit Farbstreifen, damit man Anfang und Ende sieht */
 details[open]:not(.planb,.weggelegt,.rest){background:var(--flaeche);margin:0 -18px;padding:0 18px;box-shadow:inset 5px 0 0 var(--b,var(--wasser))}
@@ -350,3 +353,16 @@ a.ticket small{font-size:11px;font-weight:700;letter-spacing:.04em;padding:1px 5
 .ticketliste{list-style:none;margin:0;padding:0}
 .ticketliste a{display:flex;align-items:center;min-height:44px;padding:4px 0;font-weight:400}
 .ticketliste a span{flex:1}
+/* Ruhige Seitenwechsel: kurzer Weg, schnell vorbei, die Leiste unten bleibt stehen */
+.leiste{view-transition-name:leiste}
+::view-transition-group(*){animation-duration:.27s}
+::view-transition-old(root){animation:geht .07s linear both}
+::view-transition-new(root){animation:kommt .22s cubic-bezier(.2,.7,.3,1) .05s both}
+::view-transition-old(leiste){display:none}
+::view-transition-new(leiste){animation:none}
+[data-weg=vor]{--weg:26px}[data-weg=zurueck]{--weg:-26px}[data-weg=wechsel]{--weg:0px}
+@keyframes geht{to{opacity:0}}
+@keyframes kommt{from{opacity:0;transform:translateX(var(--weg,0px))}}
+.daumen{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.700;stroke-linejoin:round;flex:none}
+#familie .fotos .gefaellt{display:flex;align-items:center;gap:4px;color:var(--gut)}
+.gefaellt .daumen{width:15px;height:15px;stroke-width:2}

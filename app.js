@@ -36,6 +36,32 @@ const extern = u => /^https?:/.test(u);
 const BLATT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2.750h8L18.500 7.250V21.250H6zM13.750 3v4.500h4.500M9 12.500h6.500M9 16.500h6.500"/></svg>';
 const verweis = (text, ziel, klasse = "") => ziel.startsWith("#/ticket/") ? `<a class="ticket" href="${h(ziel)}">${BLATT}<span>${h(text)}</span><small>PDF</small></a>` : `<a${klasse ? ` class="${klasse}"` : ""} href="${h(ziel)}"${extern(ziel) ? ' target="_blank" rel="noopener noreferrer"' : ""}>${h(text)}</a>`;
 const kLink = q => q ? verweis("Karte", karteLink(q)) : "";
+/* Ruhige Übergänge: Eine neue Seite kommt ein kleines Stück von der Seite herein, zurück andersherum, die Bereiche unten blenden nur über.
+   Nur nach einem Antippen. Beim Wischen bewegt das Gerät die Seite schon selbst. Ältere Geräte wechseln wie bisher ohne Bewegung. */
+let richtung = "";
+const ohneBewegung = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
+function wohin(l) {
+  if (l.getAttribute("href") === location.hash) return ""; if (l.classList.contains("zurueck")) return "zurueck"; if (l.closest(".leiste")) return "wechsel";
+  const jetzig = l.closest(".tage")?.querySelector("[aria-current]"); return jetzig && jetzig.compareDocumentPosition(l) & Node.DOCUMENT_POSITION_PRECEDING ? "zurueck" : "vor";
+}
+function mitUebergang(malen) {
+  const r = richtung; richtung = ""; if (!r || !document.startViewTransition || document.hidden || ohneBewegung()) return malen();
+  let gemalt = false; const einmal = () => { if (!gemalt) { gemalt = true; malen(); } };
+  document.documentElement.dataset.weg = r; const u = document.startViewTransition(einmal); u.ready.catch(() => { }); u.finished.catch(() => { });
+  setTimeout(() => { if (!gemalt) { u.skipTransition(); einmal(); } }, 250);                 // die Seite erscheint auch dann, wenn das Gerät gerade nichts bewegt
+}
+/* Aufklappen und Zuklappen gleitet, statt zu springen */
+function klappen(d, auf) {
+  if (ohneBewegung() || !d.animate) { d.open = auf; return; }
+  const zu = () => d.offsetHeight - d.clientHeight + d.querySelector("summary").offsetHeight; if (auf) d.open = true;
+  const voll = d.offsetHeight, klein = zu(), von = auf ? klein : voll, bis = auf ? voll : klein; d.dataset.klappt = auf ? "auf" : "zu";
+  const a = d.animate([{ height: von + "px" }, { height: bis + "px" }], { duration: Math.min(300, 170 + Math.abs(voll - klein) / 8), easing: "cubic-bezier(.25,.7,.3,1)" });
+  const fertig = () => { clearTimeout(t); a.onfinish = null; if (!auf) d.open = false; delete d.dataset.klappt; a.cancel(); }, t = setTimeout(fertig, 450); a.onfinish = fertig;
+}
+addEventListener("click", e => {
+  const s = e.target.closest("summary"), d = s?.parentElement; if (!d || e.defaultPrevented) return;
+  e.preventDefault(); if (!d.dataset.klappt) klappen(d, !d.open);
+});
 const ruf = n => n ? `<a href="tel:${h(n)}">Anrufen</a>` : "";
 const HALT = { fest: "gebucht", vorab: "vorher buchen", vortag: "vor Ort am Vortag kaufen", online: "online buchen", vorort: "vor Ort klären", angefragt: "angefragt", option: "wenn ihr mögt" };
 
@@ -242,12 +268,13 @@ function landkarte() {
   const X = l => ((l - l0) * f).toFixed(1), Y = b => ((b1 - b) * f * c).toFixed(1);
   const weich = p => p.map((a, i) => { const q = p[(i + 1) % p.length]; return `${i ? "Q" : "M" + X((a[0] + p.at(-1)[0]) / 2) + " " + Y((a[1] + p.at(-1)[1]) / 2) + "Q"}${X(a[0])} ${Y(a[1])} ${X((a[0] + q[0]) / 2)} ${Y((a[1] + q[1]) / 2)}`; }).join("") + "Z";
   const kurve = p => { let s = `M${X(p[0][0])} ${Y(p[0][1])}`; for (let i = 0; i < p.length - 1; i++) { const a = p[i - 1] || p[i], b = p[i], q = p[i + 1], e = p[i + 2] || q; s += `C${X(b[0] + (q[0] - a[0]) / 6)} ${Y(b[1] + (q[1] - a[1]) / 6)} ${X(q[0] - (e[0] - b[0]) / 6)} ${Y(q[1] - (e[1] - b[1]) / 6)} ${X(q[0])} ${Y(q[1])}`; } return s; };
+  const hier = I.tage.find(t => t.d === datum(jetzt()))?.ort;
   return `<svg class="landkarte" viewBox="0 0 ${W} ${H.toFixed(0)}" role="img" aria-label="Vereinfachte Karte der Route">
     ${K.land.map(p => `<path d="${weich(p)}" fill="var(--land)"/>`).join("")}
     ${K.beschriftung.map(([t, a, b]) => `<text x="${X(a)}" y="${Y(b)}" text-anchor="middle" font-size="21" fill="var(--auf-panel2)" style="font-weight:500">${h(t)}</text>`).join("")}
     ${K.ziele.map(([t, a, b]) => `<circle cx="${X(a)}" cy="${Y(b)}" r="4" fill="var(--auf-panel2)"/><text x="${+X(a) + 10}" y="${+Y(b) + 7}" font-size="20" fill="var(--auf-panel2)" style="font-weight:500">${h(t)}</text>`).join("")}
     ${K.route.map((p, i) => `<path d="${kurve(p)}" fill="none" stroke="var(--panel2)" stroke-width="9"/><path d="${kurve(p)}" fill="none" stroke="var(--o-${i + 2})" stroke-width="5" stroke-linecap="round"/>`).join("")}
-    ${I.orte.map((o, i) => { const L = K.schild[o.id]; return `<a href="#/orte/${o.id}"><circle cx="${X(o.lon)}" cy="${Y(o.lat)}" r="17" fill="var(--auf-panel)" stroke="var(--o-${i + 1})" stroke-width="6"/><text x="${X(o.lon)}" y="${+Y(o.lat) + 7}" text-anchor="middle" font-size="20" fill="#0b3b47">${i + 1}</text>
+    ${I.orte.map((o, i) => { const L = K.schild[o.id]; const da = o.id === hier; return `<a href="#/orte/${o.id}">${da ? `<circle cx="${X(o.lon)}" cy="${Y(o.lat)}" r="31" fill="var(--auf-panel)" opacity=".28"/>` : ""}<circle cx="${X(o.lon)}" cy="${Y(o.lat)}" r="${da ? 21 : 17}" fill="var(${da ? `--o-${i + 1}` : "--auf-panel"})" stroke="var(${da ? "--auf-panel" : `--o-${i + 1}`})" stroke-width="${da ? 4 : 6}"/><text x="${X(o.lon)}" y="${+Y(o.lat) + 7}" text-anchor="middle" font-size="20" fill="${da ? "#fff" : "#0b3b47"}">${i + 1}</text>
       <text x="${+X(o.lon) + L[0]}" y="${+Y(o.lat) + L[1]}" text-anchor="${L[2]}" font-size="28" fill="var(--auf-panel)" stroke="var(--panel2)" stroke-width="6" paint-order="stroke">${h(o.name)}</text></a>`; }).join("")}</svg>`;
 }
 const spanne = o => `${kurzDatum(o.von)} bis ${kurzDatum(o.bis)}, ${o.naechte} ${o.naechte === 1 ? "Nacht" : "Nächte"}`;
@@ -263,9 +290,15 @@ function seiteRoute() {
     <div style="height:18px"></div>${landkarte()}<p class="klein leise" style="margin-top:8px">Vereinfacht gezeichnet. Ein Tipp auf einen Ort öffnet die Tipps dazu.</p>
     <section class="etappe" style="--b:var(--o-0)"><h2><span class="band"></span>Anreise</h2><ul class="liste">${I.tage.filter(t => !t.ort).map(zeile).join("")}</ul></section>${I.orte.map(etappe).join("")}</main>`;
 }
-const tippOrte = () => `<ul class="liste">${I.orte.map(o => { const top = stufen(o.empfehlungen).top.slice(0, 3); return `<li><a href="#/orte/${o.id}"><span class="band" style="${farbe(o.id)};margin:0;height:52px;width:8px"></span><span class="mitte"><b>${h(o.name)}</b><span class="leise tab">${spanne(o)}${I.tage.some(t => t.ort === o.id && t.d === datum(jetzt())) ? ', <span class="marke ja">hier seid ihr gerade</span>' : ""}</span><span class="leise"><span class="stern" aria-hidden="true">★</span> ${top.map(e => h(kurzName(e))).join(", ")}</span></span></a></li>`; }).join("")}</ul>`;
-const seiteOrte = () => `${kopf("Tipps", "Was lohnt sich wo? Ort antippen, das Beste steht immer oben.")}${baender()}<main class="breite"><div style="height:18px"></div>${tippOrte()}
-  <details class="planb" style="margin-top:26px"><summary>So sind die Tipps geordnet</summary><div class="innen"><p>Je Ort habe ich Videos, Blogs und Foren nebeneinandergelegt und gezählt, wer etwas empfiehlt und wer abrät.</p><dl><dt>★ Top</dt><dd>Mindestens drei Quellen raten dazu, und es steht in eurem Plan.</dd><dt>☆ Sehr gut</dt><dd>Ebenfalls mindestens drei Quellen, aber nicht im Plan. Gut zum Tauschen.</dd><dt>Weitere</dt><dd>Nur ein oder zwei Stimmen, oder nur über Google gefunden.</dd></dl><p class="klein leise" style="margin-top:12px">${h(I.meta.methode)}</p></div></details></main>`;
+/* Was in der Gegend am häufigsten empfohlen wird, reine Zählung der Quellen. Höchstens zwei Ziele je Thema, sonst stünden oft nur Strände da */
+function meistgenannt(l) {
+  const n = {}; return l.filter(e => e.plan === "opt" && saldo(e) >= 3).sort((a, b) => saldo(b) - saldo(a) || b.pro - a.pro || (a.min || 99) - (b.min || 99)).filter(e => (n[e.kat] = (n[e.kat] || 0) + 1) <= 2).slice(0, 4);
+}
+const tippOrte = () => `<ul class="liste">${I.orte.map(o => `<li><a href="#/orte/${o.id}"><span class="band" style="${farbe(o.id)};margin:0;height:52px;width:8px"></span><span class="mitte"><b>${h(o.name)}</b><span class="leise tab">${spanne(o)}${I.tage.some(t => t.ort === o.id && t.d === datum(jetzt())) ? ', <span class="marke ja">hier seid ihr gerade</span>' : ""}</span><span class="leise">${meistgenannt(o.empfehlungen).slice(0, 3).map(e => h(kurzName(e))).join(", ")}</span></span></a></li>`).join("")}</ul>`;
+const grundlage = () => `<p><b>Quellen.</b> Vor der Reise habe ich Videos, Blogs und Foren ausgewertet und gezählt, wer etwas empfiehlt und wer abrät. Oben steht, was die meisten empfehlen, höchstens zwei Ziele je Thema. Einige Lokale und Cafés kenne ich nur über Google-Bewertungen, dort steht dann die Note.</p>
+  <p><b>Lücken.</b> Vollständig ist das nicht. Was niemand erwähnt hat oder ganz neu ist, fehlt. ${h(I.meta.methode)}</p>`;
+const seiteOrte = () => `${kopf("Tipps", "Was in jeder Gegend am häufigsten empfohlen wird.")}${baender()}<main class="breite"><div style="height:18px"></div>${tippOrte()}
+  <details class="planb" style="margin-top:26px"><summary>Worauf die Tipps beruhen</summary><div class="innen">${grundlage()}</div></details></main>`;
 
 const urteil = k => { const w = { ja: "Ja", opt: "Vielleicht", nein: "Auslassen" }[k.plan], m = t => `<span class="marke ${k.plan}">${t}</span>`; return k.urteil.startsWith(w) ? m(w) + h(k.urteil.slice(w.length)) : m(w + ".") + " " + h(k.urteil); };
 /* Rang: Empfehlungen minus doppelt gezählte Gegenstimmen, dazu die Google-Note (bei wenigen Bewertungen etwas weniger) */
@@ -275,56 +308,50 @@ function wert(e) {
   return (e.pro || 0) - 2 * (e.contra || 0) + (g && +z.replace(/\./g, "") < 300 ? g - 1 : g);
 }
 const ortTage = o => { const t = I.tage.filter(t => t.ort === o.id).map(t => t.d).filter(d => d !== I.tage.at(-1).d); if (o.empfehlungen.some(e => e.tage.includes(o.bis))) t.push(o.bis); return t.length > 1 ? t : []; };
-let wahl = { ort: "", kat: "alle", tag: "alle" };
-const saldo = e => (e.pro || 0) - (e.contra || 0), kurzName = e => e.name.split(/[,:]/)[0];
-/* Drei Stufen, nur nach Zahl der Stimmen. Innerhalb jeder Stufe steht das Beste oben. */
-function stufen(l) {
-  const g = l.filter(e => e.plan !== "nein").sort((a, b) => wert(b) - wert(a) || (a.min || 99) - (b.min || 99)), stark = g.filter(e => saldo(e) >= 3);
-  return { top: stark.filter(e => e.plan === "ja"), gut: stark.filter(e => e.plan !== "ja"), mehr: g.filter(e => saldo(e) < 3), aus: l.filter(e => e.plan === "nein") };
-}
-const KAT = { Strand: "Strand", Aussicht: "Aussicht", Essen: "Essen", Ausflug: "Ausflug", Abend: "Abend" };
+let wahl = { ort: "", tag: "alle" };
+const kurzName = e => e.name.split(/[,:]/)[0];
+const saldo = e => (e.pro || 0) - (e.contra || 0), THEMA = { Strand: "Strand", Aussicht: "Aussicht", Essen: "Essen", Ausflug: "Ausflug", Abend: "Am Abend" };
+const RUBRIKEN = [["Strand", "Strände"], ["Aussicht", "Aussichten"], ["Essen", "Essen und Cafés"], ["Ausflug", "Ausflüge"], ["Abend", "Am Abend"]];
 const stimmen = e => [e.pro ? `${e.pro === 1 ? "Eine Quelle empfiehlt" : `${e.pro} Quellen empfehlen`} es${e.contra ? `, ${e.contra === 1 ? "eine rät" : `${e.contra} raten`} ab` : ""}.` : e.contra ? `${e.contra === 1 ? "Eine Quelle rät" : `${e.contra} Quellen raten`} ab.` : e.google ? "Nur über Google gefunden." : "", e.google ? `Google ${h(e.google)}.` : ""].filter(Boolean).join(" ");
-const tippReihe = (e, zeichen = "") => `<details class="reihe"><summary><span class="zeichen" aria-hidden="true">${zeichen}</span><span class="mitte"><b>${h(e.name)}</b><small>${[KAT[e.kat], e.min ? `${e.min} min` : "", e.plan === "ja" ? `<span class="marke ja">im Plan${e.wann && e.wann !== "täglich" ? ` ${h(e.wann)}` : ""}</span>` : h(e.wann)].filter(Boolean).join(" · ")}</small></span></summary><div class="innen"><p>${h(e.text)}</p>${e.vorbehalt ? `<p class="leise">${h(e.vorbehalt)}</p>` : ""}<p class="klein leise">${stimmen(e)}</p>${e.karte ? `<p class="fuss">${kLink(e.karte)}</p>` : ""}</div></details>`;
-const ZEIGEN = 6;                                                                   // mehr als sechs auf einmal erschlägt
-const gekuerzt = (l, zeichen) => l.slice(0, ZEIGEN).map(e => tippReihe(e, zeichen)).join("") + (l.length > ZEIGEN ? `<details class="reihe rest"><summary><span class="zeichen"></span><span class="mitte"><small>${l.length - ZEIGEN === 1 ? "Eine weitere zeigen" : `${l.length - ZEIGEN} weitere zeigen`}</small></span></summary><div class="innen">${l.slice(ZEIGEN).map(e => tippReihe(e, zeichen)).join("")}</div></details>` : "");
+const belegt = e => e.pro ? `${e.pro} ${e.pro === 1 ? "Quelle" : "Quellen"}` : e.google ? `Google ${h(e.google.split(" ")[0])}` : "";
+const tippReihe = (e, thema = false) => `<details class="reihe"><summary><span class="mitte"><b>${h(e.name)}</b><small>${[thema ? THEMA[e.kat] : "", e.min ? `${e.min} min` : "", e.plan === "ja" ? `<span class="marke ja">${e.wann && e.wann !== "täglich" ? h(e.wann) : "im Plan"}</span>` : belegt(e)].filter(Boolean).join(" · ")}</small></span></summary><div class="innen"><p>${h(e.text)}</p>${e.vorbehalt ? `<p class="leise">${h(e.vorbehalt)}</p>` : ""}<p class="klein leise">${[e.min ? `${e.min} Minuten mit dem Roller.` : "", stimmen(e)].filter(Boolean).join(" ")}</p>${e.karte ? `<p class="fuss">${kLink(e.karte)}</p>` : ""}</div></details>`;
+const namenKurz = l => { const n = l.map(kurzName); return n.length > 3 ? `${n[0]}, ${n[1]} und ${n.length - 2} weitere` : n.length > 1 ? `${n.slice(0, -1).join(", ")} und ${n.at(-1)}` : n[0]; };
+const rubrik = (titel, l) => l.length ? `<details class="reihe rubrik"><summary><span class="mitte"><b>${titel}</b><small>${h(namenKurz(l))}</small></span></summary><div class="innen">${l.map(e => tippReihe(e)).join("")}</div></details>` : "";
 /* Roller mieten und Sport: je Ort die beste Wahl zuerst, danach Alternativen */
 const VORORT = [["Roller", "roller", "Roller mieten"], ["Sport", "sport", "Sport und Fitness"]];
 const vorOrtKarte = l => `<div class="option"><div class="oben"><h3>${h(l.name)}</h3><span class="preis">${h(l.preis)}</span></div>${l.empf ? '<p><span class="marke ja">Empfehlung</span></p>' : ""}<p class="klein leise">${h(l.weg)}. Google ${h(l.note)}</p><p>${h(l.text)}</p><p class="fuss">${kLink(l.karte)}${l.wa ? verweis("WhatsApp", "https://wa.me/" + nr(l.tel).slice(1)) : ruf(l.tel)}${l.link ? verweis("Website", l.link) : ""}</p></div>`;
 const vorOrt = v => `<p>${h(v.text)}</p>${v.laeden.map(vorOrtKarte).join("")}${v.meiden ? `<p class="leise meiden"><b>Lieber meiden.</b> ${h(v.meiden)}</p>` : ""}`;
+/* Oben die meistgenannten Ziele, darunter alles Übrige nach Themen. Geplantes steht im Tagesplan und hier nur als eine Zeile */
+const aufzaehlung = l => l.length > 1 ? `${l.slice(0, -1).join(", ")} und ${l.at(-1)}` : l[0];
 function tippListe(o) {
-  const nur = VORORT.find(([k]) => k === wahl.kat); if (nur && o.vorort?.[nur[1]]) return `<section class="stufe"><h2>${nur[2]}</h2>${nur[1] === "roller" ? I.buchungen.filter(b => b.art === "Roller" && b.ort === o.id).map(buchungKarte).join("") : ""}${vorOrt(o.vorort[nur[1]])}</section>`;
-  const { kat, tag } = wahl, T = tag !== "alle" ? I.tage.find(t => t.d === tag) : null;
+  const { tag } = wahl, T = tag !== "alle" ? I.tage.find(t => t.d === tag) : null, folge = l => l.sort((a, b) => wert(b) - wert(a) || (a.min || 99) - (b.min || 99));
   const passt = e => !T || e.tage.includes(tag) || (!e.tage.length && (!o.kurz[tag] || /Abend|Essen/.test(e.kat) || (e.min && e.min <= 15)));
-  const alle = o.empfehlungen.filter(e => kat === "alle" || e.kat === kat), { top, gut, mehr } = stufen(alle.filter(passt)), aus = stufen(alle).aus, weg = alle.filter(e => e.plan !== "nein" && !passt(e)).length;
-  const block = (titel, unter, l, zeichen) => l.length ? `<section class="stufe"><h2>${titel}</h2><p class="leise">${unter}</p>${gekuerzt(l, zeichen)}</section>` : "";
-  return `${T ? `<p class="tagzeile leise">${h(o.kurz[tag] || T.kurz)} ${verweis("Tagesplan", "#/heute/" + tag)}</p>` : ""}
-    ${block("Top-Empfehlungen", "Von mindestens drei Quellen empfohlen und in eurem Plan.", top, "★")}
-    ${block("Auch sehr gut", "Genauso oft empfohlen, aber nicht im Plan. Gut zum Tauschen.", gut, "☆")}
-    ${!top.length && !gut.length ? `<p class="leise" style="margin-top:22px">Hier gibt es keine Tipps mit mindestens drei Stimmen.</p>` : ""}
-    ${mehr.length ? `<details class="planb"><summary><span><small>Nur ein oder zwei Stimmen, oder über Google gefunden</small>Weitere Ideen (${mehr.length})</span></summary><div class="innen">${mehr.map(e => tippReihe(e)).join("")}</div></details>` : ""}
-    ${aus.length ? `<details class="planb"><summary><span><small>Lohnt sich für euch eher nicht</small>Lieber auslassen (${aus.length})</span></summary><div class="innen">${aus.map(e => tippReihe(e)).join("")}</div></details>` : ""}
-    ${weg ? `<p class="leise klein" style="margin-top:14px">${weg === 1 ? "Ein weiterer Tipp passt" : `${weg} weitere Tipps passen`} besser an einem anderen Tag.</p>` : ""}
-    ${kat === "alle" && o.vorort ? `<h2>Roller und Sport</h2>${VORORT.filter(([, k]) => o.vorort[k]).map(([, k, t]) => `<details class="planb"><summary><span><small>${h(o.vorort[k].kurz)}</small>${t}</span></summary><div class="innen">${vorOrt(o.vorort[k])}</div></details>`).join("")}` : ""}`;
+  const offen = o.empfehlungen.filter(e => e.plan === "opt"), top = meistgenannt(offen.filter(passt)), l = folge(offen.filter(e => passt(e) && !top.includes(e))), weg = offen.length - l.length - top.length;
+  const plan = o.empfehlungen.filter(e => e.plan === "ja"), auch = plan.filter(e => saldo(e) >= Math.max(3, top.length ? saldo(top.at(-1)) : 3)).sort((a, b) => saldo(b) - saldo(a)).slice(0, 3);
+  return `${T ? `<p class="tagzeile leise">Passend zu ${kurzDatum(tag)} ${h(T.titel)}. ${h(o.kurz[tag] || "")} ${verweis("Tagesplan", "#/heute/" + tag)}</p>` : ""}
+    ${top.length ? `<h2>Am häufigsten empfohlen</h2>${auch.length && !T ? `<p class="leise">Ebenso oft genannt und schon im Plan: ${h(aufzaehlung(auch.map(kurzName)))}.</p>` : ""}<div class="rubriken">${top.map(e => tippReihe(e, true)).join("")}</div>` : ""}
+    ${l.length || plan.length ? `<h2>Stöbern</h2><div class="rubriken">${RUBRIKEN.map(([k, t]) => rubrik(t, l.filter(e => e.kat === k))).join("")}${T ? "" : rubrik("Schon in eurem Plan", folge(plan).sort((a, b) => (a.tage[0] || "9").localeCompare(b.tage[0] || "9")))}</div>` : ""}
+    ${weg ? `<p class="leise klein" style="margin-top:10px">${weg === 1 ? "Ein weiterer Tipp passt" : `${weg} weitere Tipps passen`} besser an einem anderen Tag.</p>` : ""}`;
 }
 function seiteOrt(id, tag) {
   const o = ortVon(id); if (!o) return seiteOrte();
   const tage = ortTage(o), heute = datum(jetzt());
-  if (wahl.ort !== id) wahl = { ort: id, kat: "alle", tag: tage.includes(heute) ? heute : "alle" };
+  if (wahl.ort !== id) wahl = { ort: id, tag: tage.includes(heute) ? heute : "alle" };
   if (tag && tage.includes(tag)) wahl.tag = tag;
-  const direkt = VORORT.find(([, k]) => k === tag); if (direkt && o.vorort?.[tag]) wahl.kat = direkt[0];
-  const i = I.orte.indexOf(o), vor = I.orte[i + 1], kat = [["alle", "Alles"], ["Strand", "Strände"], ["Essen", "Essen"], ["Aussicht", "Aussicht"], ["Ausflug", "Ausflüge"], ["Abend", "Abend"], ["Roller", "Roller"], ["Sport", "Sport"]].filter(([k]) => k === "alle" || o.vorort?.[k.toLowerCase()] || o.empfehlungen.some(e => e.kat === k && e.plan !== "nein")), tauchen = I.tauchen.orte.find(x => x.ort === id);
+  const i = I.orte.indexOf(o), vor = I.orte[i + 1], tauchen = I.tauchen.orte.find(x => x.ort === id), gemietet = I.buchungen.filter(b => b.art === "Roller" && b.ort === id), aus = o.empfehlungen.filter(e => e.plan === "nein");
   const mehr = (titel, innen) => `<details><summary>${titel}</summary><div class="innen">${innen}</div></details>`;
   return `${kopf(o.name, `${spanne(o)}. ${o.satz}`, "", ["Tipps", "#/orte"])}<div class="baender" aria-hidden="true"><i style="${farbe(id)};flex:1"></i></div>
   <main class="breite" style="${farbe(id)}"><div id="umkreis" style="height:16px"></div>
-    <div class="filter" role="group" aria-label="Art">${kat.map(([k, t]) => `<button type="button" data-filter="${k}" aria-pressed="${k === wahl.kat}">${t}</button>`).join("")}</div>
     ${tage.length ? `<label class="tagwahl">Zeigen für <select id="tagwahl">${["alle", ...tage].map(t => `<option value="${t}"${t === wahl.tag ? " selected" : ""}>${t === "alle" ? "alle Tage" : `${h(kurzDatum(t))} ${h(I.tage.find(x => x.d === t).titel)}`}</option>`).join("")}</select></label>` : ""}
     <div id="tipps">${tippListe(o)}</div>
-    <h2>Nachlesen</h2>
+    <div class="rubriken" style="margin-top:30px"><details class="reihe wissen"><summary><span class="mitte"><b>Gut zu wissen</b><small>${aufzaehlung([...(o.vorort ? VORORT.filter(([, k]) => o.vorort[k]).map(([k]) => k) : []), "Preise", "Klassiker", "Quellen"])}</small></span></summary><div class="innen">
+    ${o.vorort ? VORORT.filter(([, k]) => o.vorort[k]).map(([, k, t]) => `<details id="v-${k}"><summary>${t}</summary><div class="innen">${k === "roller" ? gemietet.map(buchungKarte).join("") : ""}${vorOrt(o.vorort[k])}</div></details>`).join("") : ""}
     ${mehr("Über " + h(o.name), `${o.intro.map(p => `<p>${h(p)}</p>`).join("")}<p>${h(o.lage)}</p><p>${h(o.roller)}</p>${tauchen ? `<p class="fuss">${verweis(`Tauchen: ${tauchen.label}`, "#/tauchen/" + id)}</p>` : ""}`)}
-    ${o.klassiker.length ? mehr(`Klassiker im Für und Wider (${o.klassiker.length})`, o.klassiker.map(k => `<article class="streit"><h3>${h(k.name)}</h3><dl><dt>Dafür</dt><dd>${h(k.dafuer)}</dd><dt>Dagegen</dt><dd>${h(k.dagegen)}</dd></dl><p class="urteil">${urteil(k)}</p></article>`).join("")) : ""}
+    ${o.klassiker.length ? mehr(`Klassiker im Für und Wider (${o.klassiker.length})`, o.klassiker.map(k => `<article class="streit"><h3>${h(k.name)}</h3><dl><dt>Dafür</dt><dd>${h(k.dafuer)}</dd><dt>Dagegen</dt><dd>${h(k.dagegen)}</dd></dl><p class="urteil">${urteil(k)}</p></article>`).join("") + (aus.length ? `<h4>Lieber auslassen</h4>${aus.map(e => tippReihe(e)).join("")}` : "")) : ""}
     ${mehr("Worauf ihr achten solltet", `<ul class="hinweise">${o.fallen.map(([a, b]) => `<li><b>${h(a)}.</b> ${h(b)}</li>`).join("")}</ul>`)}
     ${mehr("Preise", `<table class="preise">${o.preise.map(([a, b, c]) => `<tr><td>${h(a)}</td><td>${h(b)}<small>${h(c)}</small></td></tr>`).join("")}</table>`)}
-    ${mehr(`Quellen (${o.quellen.length})`, `<p><b>Wo sie sich widersprechen</b></p>${punkteListe(o.widersprueche, id)}<ul class="quellen" style="margin-top:14px">${o.quellen.map(q => `<li>${verweis(q[1] + ": " + q[2], q[4])} <span class="leise">${h(q[0])}, ${h(q[3])}</span></li>`).join("")}</ul>`)}
+    ${mehr(`Worauf die Tipps beruhen (${o.quellen.length} Quellen)`, `${grundlage()}<p style="margin-top:14px"><b>Wo sich die Quellen widersprechen</b></p>${punkteListe(o.widersprueche, id)}<ul class="quellen" style="margin-top:14px">${o.quellen.map(q => `<li>${verweis(q[1] + ": " + q[2], q[4])} <span class="leise">${h(q[0])}, ${h(q[3])}</span></li>`).join("")}</ul>`)}
+    </div></details></div>
     ${vor ? `<p class="fuss" style="margin-top:14px">${verweis("Tipps für " + vor.name, "#/orte/" + vor.id)}</p>` : ""}</main>`;
 }
 const flugReihe = f => `<a class="reihe fahrt" href="#/heute/${f.d}"><span class="tab leise wann">${kurzDatum(f.d)}</span><span class="mitte"><b>${h(f.von)} → ${h(f.nach)}</b><small>${h(f.text)}</small><small><span class="marke fest">gebucht</span></small></span></a>`;
@@ -362,9 +389,13 @@ const medien = l => { const v = l.filter(x => x.m).length, f = l.length - v; ret
 const familieMin = z => { const m = /^(\d\d):(\d\d)$/.exec(z || ""); return m ? m[1] * 60 + +m[2] : -1; };
 /* Geplante und eigene Punkte in einer Liste, sortiert wie bei der Familie: ohne Uhrzeit ist es eine Nachricht und steht ganz oben */
 const familienPunkte = d => { const st = geteilt(); return [...(I.familie.plan[d] || []).map(p => ({ ...p, plan: true, raus: !!st["p" + p.id]?.[0] })), ...familienListe("e", d).map(e => ({ id: e.id, z: e.z, t: e.t, r: familieMin(e.z) }))].sort((a, b) => a.r - b.r); };
+const DAUMEN = '<svg class="daumen" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.500 10.800 11.300 3.200c1.700 0 2.700 1.100 2.700 2.700v3.300h4.600c1.400 0 2.400 1.200 2.100 2.600l-1.300 6.500c-.2 1-1.100 1.700-2.100 1.700H7.500zM3.300 10.800h4.200V20H3.300z"/></svg>';
+/* Vornamen aus der Gästeliste, die bei diesem Foto den Daumen gehoben haben. Mehrere Geräte einer Person zählen einmal */
+const gefaellt = id => [...new Map(Object.values(speicher.lies("gaeste") || {}).filter(e => Array.isArray(e?.[2]?.h) && e[2].h.includes(id) && typeof e[2].n === "string").map(e => [e[2].n.toLowerCase(), e[2].n])).values()];
+const gefaelltZeile = id => { const l = gefaellt(id); return l.length ? `<small class="gefaellt">${DAUMEN}${h(aufzaehlung(l))}</small>` : ""; };
 function familieInnen(d) {
   const l = familienPunkte(d), da = familienListe("f", d), f = [...da, ...warteschlange.filter(q => q.d === d && !da.some(x => x.id === q.id)).map(q => ({ ...q, laedt: true }))], drin = new Set(l.filter(p => !p.raus).map(p => p.id)), rest = f.filter(x => !drin.has(x.p)), w = warteschlange.filter(q => q.d === d);
-  const fotos = m => m.length ? `<div class="fotos">${m.map(x => `<span${x.laedt ? ' class="laedt"' : ""}><button type="button"${x.laedt ? " disabled" : ""}${filmMarke(x.m)} data-bild="${h(x.id)}" aria-label="${h(x.b || (x.m ? "Video" : "Foto"))}${x.laedt ? " wird hochgeladen" : ": zuordnen, beschriften oder löschen"}"><img data-foto="${h(x.id)}" alt=""></button>${x.b ? `<small>${h(x.b)}</small>` : ""}</span>`).join("")}</div>` : "";
+  const fotos = m => m.length ? `<div class="fotos">${m.map(x => `<span${x.laedt ? ' class="laedt"' : ""}><button type="button"${x.laedt ? " disabled" : ""}${filmMarke(x.m)} data-bild="${h(x.id)}" aria-label="${h(x.b || (x.m ? "Video" : "Foto"))}${x.laedt ? " wird hochgeladen" : ": zuordnen, beschriften oder löschen"}"><img data-foto="${h(x.id)}" alt=""></button>${x.b ? `<small>${h(x.b)}</small>` : ""}${gefaelltZeile(x.id)}</span>`).join("")}</div>` : "";
   const knopf = (art, p, text) => `<button type="button" class="link" data-${art}="${h(p.id)}" aria-label="${h(p.t)}: ${text}">${text}</button>`;
   return `<ul class="punkte">${l.map(p => `<li${p.raus ? ' class="raus"' : ""}><time class="tab">${h(p.z)}</time><div><b>${h(p.t)}</b>${p.raus ? "<small>Sieht die Familie nicht mehr.</small>" : p.plan ? "" : `<small>${p.z ? "von euch ergänzt" : "Nachricht von euch, steht ganz oben"}</small>`}<div class="tun">${p.raus ? knopf("rein", p, "Zurückholen") : knopf("punkt", p, "Foto/Video") + (p.plan ? knopf("raus", p, "Findet nicht statt") : knopf("weg", p, "Löschen"))}</div>${p.raus ? "" : fotos(f.filter(x => x.p === p.id))}</div></li>`).join("")}</ul>
     ${rest.length ? `<div class="rest"><b>Ohne bestimmten Punkt</b>${fotos(rest)}</div>` : ""}${f.length ? '<p class="leise klein">Tippt auf ein Bild, um es einem Punkt zuzuordnen, zu beschriften oder zu löschen.</p>' : ""}${w.length ? `<p class="leise klein">${medien(w)} ${w.length === 1 ? "wartet" : "warten"} noch auf Netz.</p>` : ""}`;
@@ -411,7 +442,6 @@ async function verkleinert(datei) {
 }
 const verschlossen = async daten => { const iv = crypto.getRandomValues(new Uint8Array(12)), geheim = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await ablageSchluessel(I.familie), daten)), roh = new Uint8Array(12 + geheim.length); roh.set(iv); roh.set(geheim, 12); return roh; };
 const geoeffnet = async roh => crypto.subtle.decrypt({ name: "AES-GCM", iv: roh.slice(0, 12) }, await ablageSchluessel(I.familie), roh.slice(12));
-let nimmtAuf = 0;
 async function fotosAufnehmen(dateien, d, p = "") {
   let n = 0, fehl = 0, grund = ""; nimmtAuf++;
   for (const datei of dateien) {
@@ -643,8 +673,10 @@ async function gaesteHolen() {
     if (!r.ok && r.status !== 404) throw new Error("Antwort " + r.status);
     speicher.setz("gaeste", r.ok ? await auspacken(A, (await r.json()).content) : {}); gaesteFehler = false;
   } catch { gaesteFehler = true; }
-  const G = $("#gaeste"); if (G) G.innerHTML = gaesteInnen();
+  const G = $("#gaeste"); if (G) G.innerHTML = gaesteInnen(); familieZeigen();
 }
+let gaesteZuletzt = 0;                                                              // neue Daumen nachsehen, höchstens einmal je Minute
+function daumenHolen() { if (!I?.gaeste || document.hidden || !$("#familie") || Date.now() - gaesteZuletzt < 60000) return; gaesteZuletzt = Date.now(); gaesteHolen(); }
 function seiteGaeste() {
   gaesteHolen();
   return `${kopf("Wer mitliest", "Diese Vornamen wurden in der App der Familie eingetragen.", "", ["Mehr", "#/mehr"])}<main class="breite"><div style="height:18px"></div><div id="gaeste">${gaesteInnen()}</div><p class="leise klein" style="margin-top:18px">Jeder trägt seinen Vornamen selbst ein, geprüft wird er nicht.</p></main>`;
@@ -665,20 +697,21 @@ const NAV = [["heute", "Heute"], ["route", "Überblick"], ["orte", "Tipps"], ["f
 const SEITEN = { heute: seiteHeute, route: seiteRoute, orte: (a, b) => a ? seiteOrt(a, b) : seiteOrte(), fahrten: seiteFahrten, tauchen: seiteTauchen, praktisch: seitePraktisch, notfall: seiteNotfall, finanzen: seiteFinanzen, buchungen: seiteBuchungen, ticket: seiteTicket, packen: seiteVorher, gaeste: () => I.gaeste ? seiteGaeste() : seiteMehr(), mehr: seiteMehr };
 let gezeichnet = 0, hoch = false;                        // hoch: über das feste Ziel oben links geöffnet, dann nicht zurück zur Unterseite führen
 function zeigen(ev) {
-  if (ev) bearbeitet = offen = "";
   const war = ev && history.state;                       // gesetzt: über Zurück oder Vor hierher gekommen, sonst neu geöffnet
   if (ev && !war) history.replaceState(hoch ? {} : { von: new URL(ev.oldURL).hash || "#/heute" }, "");
-  hoch = false;
+  hoch = false; mitUebergang(() => malen(ev, war));
+}
+function malen(ev, war) {
+  if (ev) bearbeitet = offen = "";
   gezeichnet = jetzt();
   const [, s = "heute", arg, arg2] = (location.hash || "#/heute").split("/"), seite = SEITEN[s] ? s : "heute";
   const breit = matchMedia("(min-width:900px)").matches, aktiv = NAV.some(n => n[0] === seite && (breit || !n[2])) ? seite : "mehr";
   document.body.innerHTML = `${SEITEN[seite](arg, arg2)}<nav class="leiste" aria-label="Bereiche"><div>${NAV.map(([id, t, k]) => `<a href="#/${id}"${k ? ` class="${k}"` : ""}${id === aktiv ? ' aria-current="page"' : ""}><svg viewBox="0 0 24 24" aria-hidden="true">${SYM[id]}</svg>${t}</a>`).join("")}</div></nav>`;
-  const el = seite === "fahrten" && arg ? document.getElementById(arg) : seite === "tauchen" && arg ? document.getElementById("t-" + arg) : seite === "orte" && arg2 && ev ? $("#umkreis") : null;
+  const el = seite === "fahrten" && arg ? document.getElementById(arg) : seite === "tauchen" && arg ? document.getElementById("t-" + arg) : seite === "orte" && arg2 && ev ? document.getElementById("v-" + arg2) || $("#umkreis") : null;
   if (war?.auf) document.querySelectorAll("details").forEach((d, i) => { d.open = !!war.auf[i]; });
-  if (war) scrollTo(0, war.y || 0); else if (el) { if (el.tagName === "DETAILS") el.open = true; el.scrollIntoView(); } else if (ev) scrollTo(0, 0);
-  auswahl = []; familieZeigen(); ticketZeigen();
+  if (war) scrollTo(0, war.y || 0); else if (el) { for (let d = el.closest("details"); d; d = d.parentElement.closest("details")) d.open = true; el.scrollIntoView(); } else if (ev) scrollTo(0, 0);
+  auswahl = []; familieZeigen(); ticketZeigen(); daumenHolen();
   const t = $(".tage [aria-current]"); if (t) t.parentElement.scrollLeft = t.offsetLeft - t.parentElement.clientWidth / 2 + 25;
-  const f = $(".filter [aria-pressed=true]"); if (f) f.parentElement.scrollLeft = f.offsetLeft - f.parentElement.offsetLeft - (f.parentElement.clientWidth - f.offsetWidth) / 2;
   gezeitenZeiger();
 }
 /* Bleibt die App offen oder kommt sie aus dem Hintergrund: neuer Tag oder neue Uhrzeit, dann neu zeichnen */
@@ -691,7 +724,7 @@ function auffrischen() {
   zeigen(); if (!neuerTag) document.querySelectorAll("details").forEach((d, i) => { d.open = !!offen[i]; });
   scrollTo(0, y); if (l !== undefined && $(".tage") && !neuerTag) $(".tage").scrollLeft = l;
 }
-document.addEventListener("visibilitychange", auffrischen); addEventListener("pageshow", auffrischen); setInterval(auffrischen, 60000);
+document.addEventListener("visibilitychange", auffrischen); document.addEventListener("visibilitychange", daumenHolen); addEventListener("pageshow", auffrischen); setInterval(auffrischen, 60000);
 addEventListener("change", e => {
   const c = e.target;
   if (c.name === "fotos") { auswahl.push(...[...c.files].map(d => ({ d, a: URL.createObjectURL(d) }))); c.value = ""; auswahlZeigen(); return; }
@@ -710,8 +743,8 @@ addEventListener("input", e => {
 });
 addEventListener("click", e => {
   const l = e.target.closest('a[href^="#/"]'); if (!l || !I) return;
-  if ("zurueck" in l.dataset) { e.preventDefault(); return history.back(); }
-  hoch = l.classList.contains("zurueck");
+  if ("zurueck" in l.dataset) { e.preventDefault(); richtung = "zurueck"; return history.back(); }
+  richtung = wohin(l); hoch = l.classList.contains("zurueck");
   history.replaceState({ ...history.state, y: scrollY, auf: [...document.querySelectorAll("details")].map(d => d.open) }, "");      // Stelle merken, damit man beim Zurück wieder dort landet
 });
 addEventListener("click", e => {
@@ -729,10 +762,6 @@ addEventListener("click", e => {
   if (b.dataset.buch) return buchKlick(b);
   if (b.dataset.geld) { const g = alleAusgaben().find(q => q.id === b.dataset.geld); if (g) { buch = buchAus(g); buchZeigen(true); } return; }
   if ("buchZurueck" in b.dataset) { geloeschteListe().forEach(id => setzGeteilt(id, [0, Date.now(), { p: 1 }])); return zeigen(); }
-  if (b.dataset.filter) {
-    wahl.kat = b.dataset.filter;
-    b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); $("#tipps").innerHTML = tippListe(ortVon(wahl.ort));
-  }
   if (b.dataset.neu) {
     b.outerHTML = `<form class="neu" data-liste="${h(b.dataset.neu)}"><input type="text" maxlength="${TEXTMAX}" placeholder="Was ist zu tun?" aria-label="Eigener Punkt" enterkeyhint="done" autocomplete="off"><button class="knopf">Hinzufügen</button></form>`;
     $(`form.neu[data-liste="${b.dataset.neu}"] input`).focus();
@@ -855,6 +884,7 @@ function schloss(D) {
   });
 }
 /* Halb ausgefüllte Formulare und offene Fenster gehen nicht durch neues Laden oder Zeichnen verloren */
+let nimmtAuf = 0;                                                                   // Fotos, die gerade vorbereitet werden. Steht hier, weil auch die Familien-App halbfertig() benutzt
 const halbfertig = () => !!($("form.buch input[name=b]")?.value || $("form.eintrag input[name=t]")?.value || $(".auswahl :is(img, video)") || nimmtAuf || $("form.aendern") || $("dialog[open]"));
 /* Eine Fassung liegt immer vollständig im Speicher. Gibt es online eine neue, wird sie geladen und die Seite einmal neu geöffnet. */
 function neueFassung() {
