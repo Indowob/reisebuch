@@ -176,7 +176,7 @@ function gezeitenZeiger() {
 const baender = () => `<div class="baender" aria-hidden="true">${I.orte.map(o => `<i style="${farbe(o.id)};flex:${o.naechte}"></i>`).join("")}</div>`;
 /* Der Link oben links führt dorthin zurück, wo man herkam (wie das Wischen). Nur ohne Vorgänger, etwa aus dem Kalender geöffnet, gilt das feste Ziel */
 const seitenName = ziel => {
-  const [, s = "heute", a] = ziel.split("/"), feste = { ticket: "Ticket", tauchen: "Tauchen", buchungen: "Buchungen", praktisch: "Praktisch", notfall: "Notfall", finanzen: "Finanzen", gaeste: "Fankurve", packen: "Vorher" };
+  const [, s = "heute", a] = ziel.split("/"), feste = { ticket: "Ticket", tauchen: "Tauchen", buchungen: "Buchungen", praktisch: "Praktisch", notfall: "Notfall", finanzen: "Finanzen", gaeste: "Fankurve", fotos: "Unsere Fotos", packen: "Vorher" };
   return s === "heute" ? (a === "vorher" ? "Vorher" : I.tage.some(t => t.d === a) ? kurzDatum(a) : "Heute") : s === "orte" && ortVon(a) ? ortVon(a).name : feste[s] || NAV.find(n => n[0] === s)?.[1] || "Zurück";
 };
 const zurueckLink = fest => { const v = fest && history.state?.von; return !fest ? "" : `<a class="zurueck" href="${h(v || fest[1])}"${v ? " data-zurueck" : ""}>‹ ${h(v ? seitenName(v) : fest[0])}</a>`; };
@@ -506,30 +506,44 @@ const DAUMEN = '<svg class="daumen" viewBox="0 0 24 24" aria-hidden="true"><path
 /* Vornamen aus der Gästeliste, die bei diesem Foto den Daumen gehoben haben. Mehrere Geräte einer Person zählen einmal */
 const gefaellt = id => [...new Map(Object.values(speicher.lies("gaeste") || {}).filter(e => Array.isArray(e?.[2]?.h) && e[2].h.includes(id) && typeof e[2].n === "string").map(e => [e[2].n.toLowerCase(), e[2].n])).values()];
 const gefaelltZeile = id => { const l = gefaellt(id); return l.length ? `<small class="gefaellt">${DAUMEN}${h(aufzaehlung(l))}</small>` : ""; };
+/* Kacheln: Antippen ordnet zu oder beschriftet, das × löscht. Auf der Tagesseite und unter „Unsere Fotos“ gleich */
+const kacheln = m => m.length ? `<div class="fotos">${m.map(x => `<span${x.laedt ? ' class="laedt"' : ""}><button type="button"${x.laedt ? " disabled" : ""}${filmMarke(x.m)} data-bild="${h(x.id)}" aria-label="${h(x.b || (x.m ? "Video" : "Foto"))}${x.laedt ? " wird hochgeladen" : ": zuordnen oder beschriften"}"><img data-foto="${h(x.id)}" alt=""></button><button type="button" class="ab" data-${x.laedt ? "verwerfen" : "weg"}="${h(x.id)}" aria-label="${x.m ? "Video" : "Foto"} löschen"><i>×</i></button>${x.laedt ? "<small>noch nicht oben</small>" : ""}${x.b ? `<small>${h(x.b)}</small>` : ""}${gefaelltZeile(x.id)}</span>`).join("")}</div>` : "";
+const nochNichtOben = (d, da) => warteschlange.filter(q => (!d || q.d === d) && !da.some(x => x.id === q.id)).map(q => ({ ...q, laedt: true }));
 function familieInnen(d) {
-  const l = familienPunkte(d), da = familienListe("f", d), f = [...da, ...warteschlange.filter(q => q.d === d && !da.some(x => x.id === q.id)).map(q => ({ ...q, laedt: true }))], drin = new Set(l.filter(p => !p.raus).map(p => p.id)), rest = f.filter(x => !drin.has(x.p)), w = warteschlange.filter(q => q.d === d);
-  const fotos = m => m.length ? `<div class="fotos">${m.map(x => `<span${x.laedt ? ' class="laedt"' : ""}><button type="button"${x.laedt ? " disabled" : ""}${filmMarke(x.m)} data-bild="${h(x.id)}" aria-label="${h(x.b || (x.m ? "Video" : "Foto"))}${x.laedt ? " wird hochgeladen" : ": zuordnen, beschriften oder löschen"}"><img data-foto="${h(x.id)}" alt=""></button>${x.b ? `<small>${h(x.b)}</small>` : ""}${gefaelltZeile(x.id)}</span>`).join("")}</div>` : "";
+  const l = familienPunkte(d), da = familienListe("f", d), f = [...da, ...nochNichtOben(d, da)], drin = new Set(l.filter(p => !p.raus).map(p => p.id)), rest = f.filter(x => !drin.has(x.p)), w = warteschlange.filter(q => q.d === d);
   const knopf = (art, p, text) => `<button type="button" class="link" data-${art}="${h(p.id)}" aria-label="${h(p.t)}: ${text}">${text}</button>`;
-  return `<ul class="punkte">${l.map(p => `<li${p.raus ? ' class="raus"' : ""}><time class="tab">${h(p.z)}</time><div><b>${h(p.t)}</b>${p.raus ? "<small>Sieht die Familie nicht mehr.</small>" : p.plan ? "" : `<small>${p.z ? "von euch ergänzt" : "Nachricht von euch, steht ganz oben"}</small>`}<div class="tun">${p.raus ? knopf("rein", p, "Zurückholen") : knopf("punkt", p, "Foto/Video") + (p.plan ? knopf("raus", p, "Findet nicht statt") : knopf("weg", p, "Löschen"))}</div>${p.raus ? "" : fotos(f.filter(x => x.p === p.id))}</div></li>`).join("")}</ul>
-    ${rest.length ? `<div class="rest"><b>Ohne bestimmten Punkt</b>${fotos(rest)}</div>` : ""}${f.length ? '<p class="leise klein">Tippt auf ein Bild, um es einem Punkt zuzuordnen, zu beschriften oder zu löschen.</p>' : ""}${w.length ? `<p class="leise klein">${medien(w)} ${w.length === 1 ? "wartet" : "warten"} noch auf Netz.</p>` : ""}`;
+  return `<ul class="punkte">${l.map(p => `<li data-p="${h(p.id)}"${p.raus ? ' class="raus"' : ""}><time class="tab">${h(p.z)}</time><div><b>${h(p.t)}</b>${p.raus ? "<small>Sieht die Familie nicht mehr.</small>" : p.plan ? "" : `<small>${p.z ? "von euch ergänzt" : "Nachricht von euch, steht ganz oben"}</small>`}<div class="tun">${p.raus ? knopf("rein", p, "Zurückholen") : knopf("punkt", p, "Foto/Video") + (p.plan ? knopf("raus", p, "Findet nicht statt") : knopf("weg", p, "Löschen"))}</div>${p.raus ? "" : kacheln(f.filter(x => x.p === p.id))}</div></li>`).join("")}</ul>
+    ${rest.length ? `<div class="rest"><b>Ohne bestimmten Punkt</b>${kacheln(rest)}</div>` : ""}${f.length ? '<p class="leise klein">Falsches Bild? Das × löscht es, auch bei der Familie. Ein Tipp aufs Bild ordnet es einem Punkt zu oder gibt ihm eine Beschriftung. ${verweis("Alle Fotos der Reise", "#/fotos")}</p>' : ""}${w.length ? `<p class="leise klein">${medien(w)} ${w.length === 1 ? "ist" : "sind"} noch nicht hochgeladen. Das passiert von selbst, sobald Netz da ist.</p>` : ""}`;
 }
 const familieZahl = d => { const e = familienListe("e", d).length, f = familienListe("f", d); return [e && `${e} ${e === 1 ? "eigener Punkt" : "eigene Punkte"}`, f.length && medien(f).replace("Ein ", "1 ").replace("ein ", "1 ")].filter(Boolean).join(", ") || "Tag anpassen, Fotos und Videos zeigen"; };
-const familieBlock = d => `<details class="planb" id="familie" data-tag="${d}"><summary><span><small id="familie-zahl">${familieZahl(d)}</small>Für die Familie</span></summary><div class="innen"><p class="leise klein">Das steht an diesem Tag in der App der Familie.</p><div id="familie-innen">${familieInnen(d)}</div>
-  <label class="knopf zweit">Fotos und Videos hinzufügen<input type="file" accept="image/*,video/*" multiple data-fotos="${d}"></label><p class="leise klein" id="familie-stand" role="status"></p>
-  <form class="ausgabe eintrag"><h3>Etwas anderes gemacht?</h3><div class="zeitpaar"><label>Eigener Punkt<input name="t" type="text" maxlength="${TEXTMAX}" autocomplete="off" placeholder="z. B. Bootstour"></label><label>Uhrzeit<input name="z" type="time"></label></div><p class="leise klein">Die Uhrzeit könnt ihr weglassen. Dann steht der Text als Nachricht ganz oben.</p><div class="fotos auswahl" id="auswahl"></div><label class="knopf zweit"><span>Foto oder Video dazu</span><input type="file" name="fotos" accept="image/*,video/*" multiple></label><p class="fehler" role="alert"></p><button class="knopf">Ergänzen</button></form></div></details>`;
+const STAND = "Sie werden nach dem Auswählen sofort hochgeladen, mehr müsst ihr nicht antippen.";
+const familieBlock = d => `<details class="planb kasten" id="familie" data-tag="${d}"><summary><span><small id="familie-zahl">${familieZahl(d)}</small>Für die Familie</span></summary><div class="innen"><label class="knopf hoch">Fotos oder Videos auswählen<input type="file" accept="image/*,video/*" multiple data-fotos="${d}"></label><p class="leise klein" id="familie-stand" role="status">${STAND}</p>
+  <h3>Das sieht die Familie an diesem Tag</h3><div id="familie-innen">${familieInnen(d)}</div>
+  <details class="eigen"><summary>Eigenen Punkt oder Nachricht schreiben</summary><form class="ausgabe eintrag"><div class="zeitpaar"><label>Was macht ihr?<input name="t" type="text" maxlength="${TEXTMAX}" autocomplete="off" placeholder="z. B. Bootstour"></label><label>Uhrzeit<input name="z" type="time"></label></div><p class="leise klein">Ohne Uhrzeit steht der Text als Nachricht ganz oben.</p><div class="fotos auswahl" id="auswahl"></div><label class="knopf zweit"><span>Foto oder Video dazu</span><input type="file" name="fotos" accept="image/*,video/*" multiple></label><p class="fehler" role="alert"></p><button class="knopf">Speichern</button></form></details></div></details>`;
 /* Für einen neuen Punkt gewählte Fotos: sofort zu sehen, gespeichert werden sie mit dem Punkt */
 let auswahl = [];
 function auswahlZeigen() {
   const A = $("#auswahl"), n = auswahl.length; if (!A) return;
-  A.innerHTML = auswahl.map((x, i) => `<span>${istVideo(x.d) ? `<video src="${x.a}#t=0.1" muted playsinline preload="metadata" aria-label="Ausgewähltes Video"></video>` : `<img src="${x.a}" alt="Ausgewähltes Foto">`}<button type="button" class="ab" data-ab="${i}" aria-label="Nicht verwenden">×</button></span>`).join("") + (n ? `<p class="leise klein">${n === 1 ? "Das wird" : "Die Bilder werden"} mit dem Punkt gespeichert.</p>` : "");
-  const f = A.closest("form"); f.querySelector(".zweit span").textContent = n ? "Noch etwas dazu" : "Foto oder Video dazu"; f.querySelector(".knopf:not(.zweit)").textContent = n ? `Mit ${n === 1 ? (istVideo(auswahl[0].d) ? "Video" : "Foto") : n + (auswahl.some(x => istVideo(x.d)) ? " Bildern" : " Fotos")} ergänzen` : "Ergänzen";
+  A.innerHTML = auswahl.map((x, i) => `<span>${istVideo(x.d) ? `<video src="${x.a}#t=0.1" muted playsinline preload="metadata" aria-label="Ausgewähltes Video"></video>` : `<img src="${x.a}" alt="Ausgewähltes Foto">`}<button type="button" class="ab" data-ab="${i}" aria-label="Nicht verwenden"><i>×</i></button></span>`).join("") + (n ? `<p class="leise klein">Noch nicht hochgeladen. ${n === 1 ? "Das Bild geht" : "Die Bilder gehen"} erst mit „Speichern“ zur Familie.</p>` : "");
+  const f = A.closest("form"); f.querySelector(".zweit span").textContent = n ? "Noch etwas dazu" : "Foto oder Video dazu"; f.querySelector(".knopf:not(.zweit)").textContent = n ? `Mit ${n === 1 ? (istVideo(auswahl[0].d) ? "Video" : "Foto") : n + (auswahl.some(x => istVideo(x.d)) ? " Bildern" : " Fotos")} speichern` : "Speichern";
 }
 const auswahlLeeren = () => { auswahl.forEach(x => URL.revokeObjectURL(x.a)); auswahl = []; auswahlZeigen(); };
-const familieMelden = s => { const p = $("#familie-stand"); if (p) p.textContent = s; };
+const familieMelden = (s, gut = false) => { const p = $("#familie-stand"); if (p) { p.textContent = s || (p.dataset.sonst ?? STAND); p.classList.toggle("gut", gut); } };
+/* Bilder erst holen, wenn sie ins Bild kommen, und danach auf dem Gerät behalten: spart unterwegs Datenvolumen */
+const bildHolen = i => fotoAdresse(i.dataset.foto).then(a => { i.src = a; }).catch(() => { });
+const bildWaechter = "IntersectionObserver" in window ? new IntersectionObserver(l => l.forEach(e => { if (e.isIntersecting) { bildWaechter.unobserve(e.target); bildHolen(e.target); } }), { rootMargin: "300px" }) : null;
+const bilderLaden = K => K.querySelectorAll("img[data-foto]:not([src])").forEach(i => bilder.has(i.dataset.foto) || !bildWaechter ? bildHolen(i) : bildWaechter.observe(i));
+/* Alle Bilder der Reise, die neuesten Tage oben */
+function bilderInnen() {
+  const da = familienListe("f"), alle = [...da, ...nochNichtOben("", da)]; if (!alle.length) return `<p>Noch ist nichts hochgeladen. Fotos und Videos fügt ihr auf der Seite des Tages unter „Für die Familie“ hinzu.</p>`;
+  return I.tage.filter(t => alle.some(x => x.d === t.d)).reverse().map(t => `<section class="bildertag" style="${farbe(t.ort)}"><h2>${h(kurzDatum(t.d))} ${h(t.titel)}</h2>${kacheln(alle.filter(x => x.d === t.d))}<p class="fuss">${verweis("Zum Tag", "#/heute/" + t.d)}</p></section>`).join("");
+}
+const seiteBilder = () => `${kopf("Unsere Fotos", "Alles, was die Familie sieht. Das × löscht ein Bild, auch bei der Familie. Ein Tipp aufs Bild ändert Beschriftung und Zuordnung.", "", ["Mehr", "#/mehr"])}<main class="breite"><p class="klein" id="familie-stand" role="status" data-sonst=""></p><div id="bilder" class="kasten">${bilderInnen()}</div></main>`;
 function familieZeigen() {
+  const B = $("#bilder"); if (B) { const neu = bilderInnen(); if (B.dataset.bild !== neu) { B.innerHTML = neu; B.dataset.bild = neu; } bilderLaden(B); }
   const D = $("#familie"); if (!D) return; const d = D.dataset.tag, neu = familieInnen(d), F = $("#familie-innen");
   if (F.dataset.bild !== neu) { F.innerHTML = neu; F.dataset.bild = neu; $("#familie-zahl").textContent = familieZahl(d); }
-  F.querySelectorAll("img[data-foto]:not([src])").forEach(i => fotoAdresse(i.dataset.foto).then(a => { i.src = a; }).catch(() => { }));
+  bilderLaden(F);
 }
 
 /* Ein Foto antippen: zuordnen, beschriften, löschen */
@@ -537,7 +551,7 @@ function fotoBearbeiten(id) {
   const x = geteilt()[id]?.[2]; if (x?.v !== "f") return;
   const D = document.createElement("dialog"), P = familienPunkte(x.d).filter(p => !p.raus); D.className = "fotodialog"; D.tabIndex = -1;
   D.innerHTML = `<form class="ausgabe foto" data-id="${h(id)}">${x.m ? `<video controls playsinline aria-label="Das ausgewählte Video"></video><p class="leise klein" role="status">Video wird geladen …</p>` : '<img alt="Das ausgewählte Foto">'}<label>Gehört zu<select name="p"><option value="">keinem bestimmten Punkt</option>${P.map(p => `<option value="${h(p.id)}"${p.id === x.p ? " selected" : ""}>${h([p.z, p.t].filter(Boolean).join(" "))}</option>`).join("")}</select></label>
-    <label>Beschriftung, freiwillig<input name="b" type="text" maxlength="${TEXTMAX}" autocomplete="off" placeholder="z. B. Abendessen am Strand" value="${h(x.b || "")}"></label><button class="knopf">Speichern</button><div class="paar"><button type="button" class="link" data-weg="${h(id)}">${x.m ? "Video" : "Foto"} löschen</button><button type="button" class="link" data-zu>Abbrechen</button></div></form>`;
+    <label>Beschriftung, freiwillig<input name="b" type="text" maxlength="${TEXTMAX}" autocomplete="off" placeholder="z. B. Abendessen am Strand" value="${h(x.b || "")}"></label><button class="knopf">Speichern</button><div class="paar"><button type="button" class="link rot" data-weg="${h(id)}">${x.m ? "Video" : "Foto"} löschen</button><button type="button" class="link" data-zu>Abbrechen</button></div></form>`;
   D.addEventListener("close", () => D.remove()); document.body.append(D); D.showModal(); D.focus(); const V = D.querySelector("video"); fotoAdresse(id).then(a => { if (V) V.poster = a; else D.querySelector("img").src = a; }).catch(() => { });
   if (V) { const s = D.querySelector("[role=status]"); videoAdresse(id, x.m[0], n => { s.textContent = `Video wird geladen … ${n} %`; }).then(a => { s.remove(); V.src = a; }).catch(() => { s.textContent = "Das Video lässt sich gerade nicht laden."; }); }
 }
@@ -574,10 +588,18 @@ async function fotosAufnehmen(dateien, d, p = "") {
   const text = [grund, fehl && (fehl === 1 ? "Eine Datei ließ sich nicht lesen." : `${fehl} Dateien ließen sich nicht lesen.`)].filter(Boolean).join(" ");
   if (text) familieMelden(`${text} ${$("#familie-stand")?.textContent || ""}`.trim());
 }
+const verworfen = new Set();                                                          // gelöscht, bevor es hochgeladen war
+async function fotoVerwerfen(id) {
+  const x = warteschlange.find(q => q.id === id); if (!x || !confirm(`${x.m ? "Dieses Video" : "Dieses Foto"} löschen und nicht hochladen?`)) return;
+  verworfen.add(id); for (let i = 1; i <= (x.m?.[0] || 0); i++) await fotoTu("readwrite", s => s.delete(`${id}.${i}`), "t").catch(() => { });
+  await fotoTu("readwrite", s => s.delete(id)).catch(() => { }); await schlangeLesen();
+  if (geteilt()[id]?.[2]?.v === "f") { fotoLoeschen(id, x.m?.[0]); setzGeteilt(id, [0, Date.now(), { w: 1 }]); }      // war in diesem Augenblick doch schon oben
+  hakenZeigen(); familieMelden("Gelöscht, es wird nicht hochgeladen.");
+}
 let sendetFotos = false;
 const familieRuf = async (pfad, mehr = {}, art = "") => { const ab = new AbortController(), t = setTimeout(() => ab.abort(), mehr.body?.length > 1e6 ? 180000 : 60000); try { return await fetch(I.familie.api + pfad, { cache: "no-store", signal: ab.signal, ...mehr, headers: { Accept: `application/vnd.github${art}+json`, Authorization: "Bearer " + I.familie.marke } }); } finally { clearTimeout(t); } };
 async function fotosSenden() {
-  if (!I.familie || sendetFotos || !warteschlange.length) return; sendetFotos = true;
+  if (!I.familie || sendetFotos || !warteschlange.length) return; sendetFotos = true; const oben = [];
   try {
     while (warteschlange.length) {
       const { id } = warteschlange[0], q = await fotoTu("readonly", s => s.get(id)); if (!q) { await schlangeLesen(); continue; }
@@ -590,19 +612,25 @@ async function fotosSenden() {
       const laeuft = `${medien(warteschlange)} ${warteschlange.length === 1 ? "wird" : "werden"} hochgeladen`; familieMelden(laeuft + " …");
       for (let i = 1; i <= (q.m?.[0] || 0); i++) {                                          // jeder Teil einzeln: nach einem Abbruch geht es beim nächsten weiter
         const t = await fotoTu("readonly", s => s.get(`${id}.${i}`), "t"); if (!t) continue;
-        familieMelden(`${laeuft}: ${Math.round((i - 1) / q.m[0] * 100)} %`); await hoch(t.id, t.roh); await fotoTu("readwrite", s => s.delete(t.id), "t");
+        if (verworfen.has(id)) break; familieMelden(`${laeuft}: ${Math.round((i - 1) / q.m[0] * 100)} %`); await hoch(t.id, t.roh); await fotoTu("readwrite", s => s.delete(t.id), "t");
       }
-      await hoch(id, q.roh);
+      if (!verworfen.has(id)) await hoch(id, q.roh);
+      if (verworfen.has(id)) { await fotoLoeschen(id, q.m?.[0]); await schlangeLesen(); continue; }
+      oben.push(q);
       setzGeteilt(id, [0, Date.now(), { v: "f", d: q.d, ...(q.p ? { p: q.p } : {}), ...(q.m ? { m: q.m } : {}) }]); await fotoTu("readwrite", s => s.delete(id)); await schlangeLesen(); familieZeigen();
     }
-    familieMelden("");
+    familieMelden(oben.length ? `✓ ${medien(oben)} ${oben.length === 1 ? "ist" : "sind"} hochgeladen. Die Familie sieht das in wenigen Minuten.` : "", !!oben.length);
   } catch (f) { familieMelden(/^Antwort/.test(f.message) ? "Das Hochladen klappt gerade nicht. Alles bleibt gespeichert." : "Gerade kein Netz. Hochgeladen wird später von selbst."); familieZeigen(); }
   sendetFotos = false;
 }
 async function fotoAdresse(id) {
   if (bilder.has(id)) return bilder.get(id);
   const q = warteschlange.some(x => x.id === id) && await fotoTu("readonly", s => s.get(id)).catch(() => null); let roh = q?.roh;     // noch nicht hochgeladen: vom Gerät
-  if (!roh) { const r = await fetch(`${I.familie.roh}fotos/${id}.bin`); if (!r.ok) throw new Error("Foto fehlt"); roh = new Uint8Array(await r.arrayBuffer()); }
+  if (!roh) {
+    const u = `${I.familie.roh}fotos/${id}.bin`, lager = await caches.open("familienfotos").catch(() => null); let r = await lager?.match(u);
+    if (!r) { r = await fetch(u); if (!r.ok) throw new Error("Foto fehlt"); await lager?.put(u, r.clone()).catch(() => { }); }
+    roh = new Uint8Array(await r.arrayBuffer());
+  }
   const a = URL.createObjectURL(new Blob([await geoeffnet(roh)], { type: "image/jpeg" }));
   bilder.set(id, a); return a;
 }
@@ -612,6 +640,7 @@ async function videoAdresse(id, teile, melde) {
   const a = URL.createObjectURL(new Blob(l, { type: "video/mp4" })); filme.set(id, a); return a;
 }
 async function fotoLoeschen(id, teile = 0) {
+  caches.open("familienfotos").then(l => l.delete(`${I.familie.roh}fotos/${id}.bin`)).catch(() => { });
   for (const n of [id, ...Array.from({ length: teile }, (_, i) => `${id}.${i + 1}`)]) {
     try { const r = await familieRuf(`fotos/${n}.bin`, {}, ".object"); if (r.ok) await familieRuf(`fotos/${n}.bin`, { method: "DELETE", body: JSON.stringify({ message: "Foto weg", sha: (await r.json()).sha }) }); } catch { /* in der Familien-App ist es trotzdem weg */ }
   }
@@ -762,7 +791,7 @@ function seiteFinanzen() {
 const MEHR = [["finanzen", "Finanzen", "Ausgaben eintragen, wer schuldet wem"], ["tauchen", "Tauchen", "Advanced-Kurs, Tauchschulen mit Anfrage, Tauchplätze"], ["buchungen", "Buchungen", "Tickets, Flüge, Unterkünfte, Roller"], ["praktisch", "Praktisch", "Geld, Internet, Roller, Regeln, Einreise"], ["notfall", "Notfall", "Nummern und Unterkünfte"], ["heute/vorher", "Vorher", "Offene To-dos und Packliste"]];
 function seiteMehr() {
   const m = document.documentElement.dataset.modus || "auto";
-  return `${kopf("Mehr")}<main class="breite"><div style="height:18px"></div><ul class="liste">${[...MEHR, ...(I.gaeste ? [["gaeste", "Fankurve", "Wer mitliest, Reisefieber und Daumen"]] : [])].map(([a, b, c]) => `<li><a href="#/${a}"><span class="mitte"><b>${b}</b><span class="leise">${c}</span></span></a></li>`).join("")}</ul>
+  return `${kopf("Mehr")}<main class="breite"><div style="height:18px"></div><ul class="liste">${[...MEHR, ...(I.familie ? [["fotos", "Unsere Fotos", "Alle hochgeladenen Bilder ansehen, ändern, löschen"]] : []), ...(I.gaeste ? [["gaeste", "Fankurve", "Wer mitliest, Reisefieber und Daumen"]] : [])].map(([a, b, c]) => `<li><a href="#/${a}"><span class="mitte"><b>${b}</b><span class="leise">${c}</span></span></a></li>`).join("")}</ul>
     <h2>Wo finde ich was?</h2><div class="karte"><dl><dt>Heute</dt><dd>Der Plan für einen Tag, mit Gezeiten und Plan B. Ganz links steht „Vorher“ mit To-dos und Packliste.</dd><dt>Überblick</dt><dd>Die ganze Reise auf einen Blick: Karte, Orte, Hotels, Tage.</dd><dt>Tipps</dt><dd>Was sich an einem Ort lohnt, wenn ihr Ideen sucht.</dd><dt>Fahrten</dt><dd>Wie ihr zum nächsten Ort kommt und wo ihr Tickets kauft.</dd><dt>Mehr</dt><dd>Zum Nachschlagen: Finanzen, Buchungen, Regeln, Notfall, Tauchen.</dd></dl></div>
     <h2>Darstellung</h2><div class="wahl" role="group" aria-label="Darstellung">${[["auto", "Wie das Gerät"], ["hell", "Hell"], ["dunkel", "Dunkel"]].map(([k, t]) => `<button type="button" data-modus="${k}" aria-pressed="${k === m}">${t}</button>`).join("")}</div>
     <h2>Über diese Seite</h2><p class="leise">Stand ${h(I.meta.stand)}. Funktioniert auch ohne Netz, sobald sie einmal geöffnet war. Gezeiten haben eine Unsicherheit von 20 bis 30 Minuten.</p>${window.VORSCHAU ? "" : '<p><button type="button" class="link" id="sperren">Auf diesem Gerät sperren</button></p>'}</main>`;
@@ -807,7 +836,7 @@ const SYM = {
   mehr: '<path d="M4 7h16M4 12h16M4 17h16"/>',
 };
 const NAV = [["heute", "Heute"], ["route", "Überblick"], ["orte", "Tipps"], ["fahrten", "Fahrten"], ["tauchen", "Tauchen", "nur-breit"], ["buchungen", "Buchungen", "nur-breit"], ["praktisch", "Praktisch", "nur-breit"], ["mehr", "Mehr"]];
-const SEITEN = { heute: seiteHeute, route: seiteRoute, orte: (a, b) => a ? seiteOrt(a, b) : seiteOrte(), fahrten: seiteFahrten, tauchen: seiteTauchen, praktisch: seitePraktisch, notfall: seiteNotfall, finanzen: seiteFinanzen, buchungen: seiteBuchungen, ticket: seiteTicket, packen: seiteVorher, gaeste: () => I.gaeste ? seiteGaeste() : seiteMehr(), mehr: seiteMehr };
+const SEITEN = { heute: seiteHeute, route: seiteRoute, orte: (a, b) => a ? seiteOrt(a, b) : seiteOrte(), fahrten: seiteFahrten, tauchen: seiteTauchen, praktisch: seitePraktisch, notfall: seiteNotfall, finanzen: seiteFinanzen, buchungen: seiteBuchungen, ticket: seiteTicket, packen: seiteVorher, fotos: () => I.familie ? seiteBilder() : seiteMehr(), gaeste: () => I.gaeste ? seiteGaeste() : seiteMehr(), mehr: seiteMehr };
 let gezeichnet = 0, hoch = false;                        // hoch: über das feste Ziel oben links geöffnet, dann nicht zurück zur Unterseite führen
 function zeigen(ev) {
   const war = ev && history.state;                       // gesetzt: über Zurück oder Vor hierher gekommen, sonst neu geöffnet
@@ -867,6 +896,7 @@ addEventListener("click", e => {
   if (b.dataset.raushaken) { const t = geteilt()[b.dataset.raushaken]?.[2]?.t; setzGeteilt(b.dataset.raushaken, [0, Date.now(), { ...(t ? { t } : {}), w: 1 }]); return hakenZeigen(); }
   if (b.dataset.zurueckhaken) { const id = b.dataset.zurueckhaken, t = geteilt()[id][2].t; setzGeteilt(id, [0, Date.now(), ...(t ? [{ t }] : [])]); return hakenZeigen(); }
   if (b.dataset.ab) { URL.revokeObjectURL(auswahl[+b.dataset.ab].a); auswahl.splice(+b.dataset.ab, 1); return auswahlZeigen(); }
+  if (b.dataset.verwerfen) return fotoVerwerfen(b.dataset.verwerfen);
   if (b.dataset.bild) return fotoBearbeiten(b.dataset.bild);
   if ("teilen" in b.dataset) return ticketTeilen();
   if ("zu" in b.dataset) return b.closest("dialog").close();
@@ -879,7 +909,7 @@ addEventListener("click", e => {
     b.outerHTML = `<form class="neu" data-liste="${h(b.dataset.neu)}"><input type="text" maxlength="${TEXTMAX}" placeholder="Was ist zu tun?" aria-label="Eigener Punkt" enterkeyhint="done" autocomplete="off"><button class="knopf">Hinzufügen</button></form>`;
     $(`form.neu[data-liste="${b.dataset.neu}"] input`).focus();
   }
-  if (b.dataset.weg) { const e = geteilt()[b.dataset.weg]; if (e?.[2] && confirm(`${e[2].v === "f" ? (e[2].m ? "Dieses Video" : "Dieses Foto") : `„${e[2].t}“`} ${e[2].v ? "auch bei der Familie " : I.abgleich ? "für euch beide " : ""}löschen?`)) { if (e[2].v === "f") fotoLoeschen(b.dataset.weg, e[2].m?.[0]); setzGeteilt(b.dataset.weg, [0, Date.now(), { w: 1 }]); b.closest("dialog")?.close(); hakenZeigen(); } }
+  if (b.dataset.weg) { const e = geteilt()[b.dataset.weg]; if (e?.[2] && confirm(`${e[2].v === "f" ? (e[2].m ? "Dieses Video" : "Dieses Foto") : `„${e[2].t}“`} ${e[2].v ? "auch bei der Familie " : I.abgleich ? "für euch beide " : ""}löschen?`)) { if (e[2].v === "f") fotoLoeschen(b.dataset.weg, e[2].m?.[0]); setzGeteilt(b.dataset.weg, [0, Date.now(), { w: 1 }]); b.closest("dialog")?.close(); hakenZeigen(); if (e[2].v === "f") familieMelden("Gelöscht. Bei der Familie verschwindet es in wenigen Minuten."); } }
   if (b.dataset.modus) { modus(b.dataset.modus); speicher.setz("modus", b.dataset.modus); zeigen(); }
   if (b.id === "sperren") schluesselLoeschen().then(() => location.reload());
 });
@@ -902,7 +932,9 @@ addEventListener("submit", e => {
     fehler.textContent = t ? "" : "Bitte kurz eintragen, was ihr macht."; if (!t) return;
     const id = "v" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), fotos = auswahl.map(x => x.d);
     setzGeteilt(id, [0, Date.now(), { v: "e", d, t: t.slice(0, TEXTMAX), z: /^\d\d:\d\d$/.test(z) ? z : "" }]);
-    f.reset(); auswahlLeeren(); document.activeElement?.blur(); hakenZeigen(); if (fotos.length) fotosAufnehmen(fotos, d, id); return;
+    f.reset(); auswahlLeeren(); document.activeElement?.blur(); f.closest("details.eigen").open = false; hakenZeigen(); familieMelden("✓ Gespeichert. Die Familie sieht es in wenigen Minuten.", true);
+    const L = $(`#familie li[data-p="${id}"]`); if (L) { L.dataset.frisch = ""; L.scrollIntoView({ block: "center", behavior: ohneBewegung() ? "auto" : "smooth" }); }
+    if (fotos.length) fotosAufnehmen(fotos, d, id); return;
   }
   if (f.matches("form.buch")) { e.preventDefault(); return buchSpeichern(f); }
   if (!f.matches("form.neu")) return; e.preventDefault();
