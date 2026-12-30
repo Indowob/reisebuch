@@ -272,7 +272,10 @@ function grossZeigen(id) {
 }
 
 /* ---------- Seiten ---------- */
-const kopf = (titel, text = "", zurueck = null, ueber = "") => `<header class="kopf"><div class="breite">${zurueck ? `<a class="zurueck" href="${zurueck[1]}">‹ ${h(zurueck[0])}</a>` : ""}${ueber ? `<p class="ueber">${h(ueber)}</p>` : ""}<h1>${h(titel)}</h1>${text ? `<p>${h(text)}</p>` : ""}</div></header>`;
+/* Wie in unserer App: Der Link oben links führt dorthin zurück, wo man herkam. Das feste Ziel gilt nur ohne Vorgänger */
+const seitenName = ziel => { const [, s = "heute", a] = ziel.split("/"); return s === "heute" ? (tagVon(a) ? kurzDatum(a) : "Heute") : s === "orte" && ortVon(a) ? ortVon(a).name : WEGE.find(w => w[0] === s)?.[1] || "Zurück"; };
+const zurueckLink = fest => { const v = fest && history.state?.von; return !fest ? "" : `<a class="zurueck" href="${h(v || fest[1])}"${v ? " data-zurueck" : ""}>‹ ${h(v ? seitenName(v) : fest[0])}</a>`; };
+const kopf = (titel, text = "", zurueck = null, ueber = "") => `<header class="kopf"><div class="breite">${zurueckLink(zurueck)}${ueber ? `<p class="ueber">${h(ueber)}</p>` : ""}<h1>${h(titel)}</h1>${text ? `<p>${h(text)}</p>` : ""}</div></header>`;
 const leiste = (d, heute) => `<nav class="tage" aria-label="Tage">${I.tage.map(t => { const x = new Date(zeitMs(t.d)); return `<a href="#/heute/${t.d}" style="${farbe(t.ort)}"${t.d === d ? ' aria-current="date"' : ""}${t.d === heute ? ' class="heute"' : ""}>${TAG[x.getUTCDay()]}<b>${x.getUTCDate()}</b></a>`; }).join("")}</nav>`;
 const nachrichten = d => punkte(d).filter(p => p.eigen && !p.z).map(p => `<div class="notiz"><p>${h(p.t)}</p>${fotoRaster(fotosZu(p))}</div>`).join("");
 function programm(tag) {
@@ -290,7 +293,7 @@ function seiteTag(arg) {
     ${ort ? `<h2>Hier schlafen wir</h2><div class="karte"><h3>${h(ort.hotel ? ort.hotel[0] : "Steht noch nicht fest")}</h3><p class="leise">${h(ort.name)}, ${spanne(ort)}</p>${ort.hotel ? `<p class="fuss">${kLink(ort.hotel[1])}</p>` : ""}</div><p class="fuss">${verweis(`Was es ${ort.name.startsWith("Koh") ? "auf" : "in"} ${ort.name} alles gibt`, "#/orte/" + ort.id)}</p>` : ""}</div></div>${tag.d === heute ? pushZeile() : ""}</main>`;
 }
 const uhrzeile = () => `<p class="uhrzeile">In Thailand ist jetzt <b id="thaizeit">${h(thaiJetzt())} Uhr</b>.</p>`;
-const WEGE = [["heute", "Heute", "Was wir an einem Tag vorhaben. Oben könnt ihr jeden Tag antippen."], ["reise", "Reiseplan", "Alle Stationen und Tage, mit Karte."], ["fotos", "Fotos & Videos", "Alles von unterwegs, nach Tagen und Erlebnissen geordnet."], ["orte", "Sehenswertes", "Was es an unseren Stationen alles gibt: Strände, Aussichten, Lokale."]];
+const WEGE = [["heute", "Heute", "Was wir an einem Tag vorhaben. Oben könnt ihr jeden Tag antippen."], ["reise", "Reiseplan", "Alle Stationen und Tage, mit Karte."], ["fotos", "Fotos & Videos", "Alles von unterwegs, nach Tagen und Erlebnissen geordnet."], ["orte", "Sehenswertes", "Was wir an jeder Station vorhaben und was es dort noch gibt."]];
 function seiteVorher(heute) {
   const n = Math.round((zeitMs(I.tage[0].d) - zeitMs(heute)) / TAGMS);
   return `${kopf(n === 1 ? "Morgen geht es los" : `Noch ${n} Tage`, I.meta.gruss, null, "Schön, dass ihr dabei seid")}${leiste("", heute)}<main class="breite">${uhrzeile()}${pushFrage()}
@@ -302,7 +305,7 @@ function seiteReise() {
   const heute = datum(jetzt()), zeile = t => `<li><a href="#/heute/${t.d}"><span class="mitte tagesreihe"><span class="leise tab">${kurzDatum(t.d)}</span><b>${h(t.titel)}</b></span></a></li>`;
   return `${kopf("Reiseplan", "Sechs Orte in neunzehn Tagen. Tippt auf einen Tag, um mehr zu sehen.")}<div class="baender" aria-hidden="true">${I.orte.map(o => `<i style="${farbe(o.id)};flex:${o.naechte}"></i>`).join("")}</div><main class="breite spalten karte-links"><div><div style="height:18px"></div>${landkarte()}<p class="klein leise" style="margin-top:8px">Vereinfacht gezeichnet. Tippt auf einen Ort, um zu sehen, was es dort gibt.</p></div>
     <div><section class="etappe" style="--b:var(--o-0)"><h2><span class="band"></span>Anreise</h2><ul class="liste">${I.tage.filter(t => !t.ort).map(zeile).join("")}</ul></section>
-    ${I.orte.map(o => `<section class="etappe" style="${farbe(o.id)}"><h2><span class="band"></span>${h(o.name)}</h2><p>${h(o.satz)}</p><p class="leise"><span class="tab">${spanne(o)}</span>${o.hotel ? `, ${h(o.hotel[0])}` : ""}${I.tage.some(t => t.ort === o.id && t.d === heute) ? '. <span class="marke ja">Hier sind wir gerade</span>' : ""}</p><ul class="liste">${I.tage.filter(t => t.ort === o.id).map(zeile).join("")}</ul></section>`).join("")}</div></main>`;
+    ${I.orte.map(o => `<section class="etappe" style="${farbe(o.id)}"><h2><a href="#/orte/${o.id}"><span class="band"></span>${h(o.name)}</a></h2><p>${h(o.satz)}</p><p class="leise"><span class="tab">${spanne(o)}</span>${o.hotel ? `, ${h(o.hotel[0])}` : ""}${I.tage.some(t => t.ort === o.id && t.d === heute) ? '. <span class="marke ja">Hier sind wir gerade</span>' : ""}</p><ul class="liste">${I.tage.filter(t => t.ort === o.id).map(zeile).join("")}</ul></section>`).join("")}</div></main>`;
 }
 /* Fotoseite: je Tag ein Album, darin je Programmpunkt eine Gruppe. Ein einzelnes Bild steht neben seinem Text. */
 function gruppe({ p, l }) {
@@ -317,14 +320,21 @@ function seiteFotos() {
   return `${kopf("Fotos & Videos", n ? `${medien(T.fotos)} von unterwegs${tage.length > 1 ? ", die neuesten Tage oben" : ""}. ${T.fotos.some(f => f.m) ? "Zum Ansehen" : "Zum Vergrößern"} antippen.` : "")}${sprung}<main class="breite">${alben() || `<p style="margin-top:24px">Noch ist hier nichts zu sehen. Sobald wir Fotos oder Videos hochladen, erscheinen sie hier.</p>`}</main>`;
 }
 const ART = { Strand: "Strände", Ausflug: "Ausflüge", Aussicht: "Schöne Aussichten", Essen: "Essen und Trinken", Abend: "Am Abend" };
+const ART1 = { Strand: "Strand", Ausflug: "Ausflug", Aussicht: "Aussicht", Essen: "Essen", Abend: "Am Abend" };
 const kurzName = e => e.name.split(",")[0];
 const vorschau = l => { const n = l.map(kurzName); return n.length > 3 ? `${n[0]}, ${n[1]} und ${n.length - 2} weitere` : n.length > 1 ? `${n.slice(0, -1).join(", ")} und ${n.at(-1)}` : n[0]; };
-const orteListe = () => `${kopf("Sehenswertes", "Was es an unseren Stationen alles gibt. Alles davon schaffen wir natürlich nicht.")}<main class="breite"><div style="height:10px"></div><ul class="liste">${I.orte.map(o => `<li><a href="#/orte/${o.id}"><span class="band" style="${farbe(o.id)};margin:0;height:52px;width:8px"></span><span class="mitte"><b>${h(o.name)}</b><span class="leise">${h(o.lockt)}</span></span></a></li>`).join("")}</ul></main>`;
+const orteListe = () => `${kopf("Sehenswertes", "Was wir an jeder Station vorhaben und was es dort noch gibt.")}<main class="breite"><div style="height:10px"></div><ul class="liste">${I.orte.map(o => `<li><a href="#/orte/${o.id}"><span class="band" style="${farbe(o.id)};margin:0;height:52px;width:8px"></span><span class="mitte"><b>${h(o.name)}</b><span class="leise">${h(o.lockt)}</span></span></a></li>`).join("")}</ul></main>`;
 function seiteOrte(id) {
   const o = ortVon(id); if (!o) return orteListe();
-  const tipp = e => `<li><h3>${h(e.name)}</h3>${e.plan ? '<p><span class="marke ja">haben wir vor</span></p>' : ""}<p>${h(e.text)}</p><p class="fuss">${kLink(e.karte)}</p></li>`;
-  const gruppe = ([k, titel]) => { const l = o.tipps.filter(e => e.kat === k); return l.length ? `<details class="reihe rubrik"><summary><span class="mitte"><b>${titel}</b><small>${h(vorschau(l))}</small></span></summary><ul class="raster tipps">${l.map(tipp).join("")}</ul></details>` : ""; };
-  return `${kopf(o.name, o.satz, ["Sehenswertes", "#/orte"])}<div class="baender" aria-hidden="true"><i style="${farbe(id)};flex:1"></i></div><main class="breite" style="${farbe(id)}"><div style="height:12px"></div>${Object.entries(ART).map(gruppe).join("").replace("<details ", "<details open ")}</main>`;
+  const stelle = e => { const t = tagVon(e.tage[0]), i = t?.programm.findIndex(p => p.k === e.karte) ?? -1; return i >= 0 ? i + 11 : t?.titel === kurzName(e) ? 10 : 99; };      // am selben Tag in der Reihenfolge des Tagesplans
+  const rang = e => e.oft ? "0" : e.tage.length ? e.tage[0] + stelle(e) : "9";
+  const fest = o.tipps.filter(e => e.plan).sort((a, b) => rang(a).localeCompare(rang(b))), rest = o.tipps.filter(e => !e.plan);
+  const vorhaben = e => `<details class="reihe"><summary><span class="tab leise wann">${e.oft ? "öfter" : e.tage.length ? kurzDatum(e.tage[0]) : "vielleicht"}</span><span class="mitte"><b>${h(kurzName(e))}</b><small>${ART1[e.kat]}</small></span></summary><div class="innen"><p>${h(e.text)}</p><p class="fuss">${kLink(e.karte)}${e.tage.length ? verweis("Tagesplan", "#/heute/" + e.tage[0]) : ""}</p></div></details>`;
+  const tipp = e => `<li><h3>${h(e.name)}</h3><p>${h(e.text)}</p><p class="fuss">${kLink(e.karte)}</p></li>`;
+  const gruppe = ([k, titel]) => { const l = rest.filter(e => e.kat === k); return l.length ? `<details class="reihe rubrik"><summary><span class="mitte"><b>${titel}</b><small>${h(vorschau(l))}</small></span></summary><ul class="raster tipps">${l.map(tipp).join("")}</ul>${l.length > 2 ? `<button type="button" class="link zuklappen" data-zuklappen>${titel} zuklappen</button>` : ""}</details>` : ""; };
+  return `${kopf(o.name, o.satz, ["Sehenswertes", "#/orte"], spanne(o))}<div class="baender" aria-hidden="true"><i style="${farbe(id)};flex:1"></i></div><main class="breite" style="${farbe(id)}">
+    ${fest.length ? `<h2>Das haben wir vor</h2><div class="gruppe-auf">${fest.map(vorhaben).join("")}</div>` : ""}
+    ${rest.length ? `<h2>Das gibt es hier noch</h2><p class="leise">Auch schön, aber dafür reicht unsere Zeit eher nicht.</p><div class="gruppe-auf">${Object.entries(ART).map(gruppe).join("")}</div>` : ""}</main>`;
 }
 
 /* ---------- Navigation ---------- */
@@ -335,12 +345,16 @@ const SYM = {
   orte: '<path d="M12 3.200l2.700 5.500 6.100.900-4.400 4.300 1 6.100L12 17.100l-5.400 2.900 1-6.100-4.400-4.300 6.100-.900z"/>',
 };
 const SEITEN = { heute: seiteTag, reise: seiteReise, fotos: seiteFotos, orte: seiteOrte };
-let gezeichnet = "";
+let gezeichnet = "", hoch = false;
 function zeigen(ev) {
+  const war = ev && history.state;                       // gesetzt: über Zurück hierher gekommen, dann dieselbe Stelle zeigen
+  if (ev && !war) history.replaceState(hoch ? {} : { von: new URL(ev.oldURL).hash || "#/heute" }, "");
+  hoch = false;
   const [, s = "heute", arg] = (location.hash || "#/heute").split("/"), seite = SEITEN[s] ? s : "heute"; gezeichnet = datum(jetzt());
   if (seite !== "fotos" || ev) neuDa = new Set(); if (seite === "fotos") { ungesehen().forEach(f => neuDa.add(f.i)); alsGesehen(); } const neu = ungesehen().length;
   document.body.innerHTML = `${SEITEN[seite](arg)}<nav class="leiste" aria-label="Bereiche"><div>${WEGE.map(([id, t]) => `<a href="#/${id}"${id === seite ? ' aria-current="page"' : ""}${id === "fotos" && neu ? ` aria-label="${h(t)}, ${neu} neu"` : ""}><span class="sym"><svg viewBox="0 0 24 24" aria-hidden="true">${SYM[id]}</svg>${id === "fotos" && neu ? `<i>${neu > 99 ? "99+" : neu}</i>` : ""}</span>${h(t)}</a>`).join("")}</div></nav>`;
-  if (ev) scrollTo(0, 0);
+  if (war?.auf) document.querySelectorAll("details").forEach((d, i) => { d.open = !!war.auf[i]; });
+  if (ev) scrollTo(0, war?.y || 0);
   const t = $(".tage [aria-current]"); if (t) t.parentElement.scrollLeft = t.offsetLeft - t.parentElement.clientWidth / 2 + 25;
   document.querySelectorAll("img[data-foto]").forEach(i => waechter ? waechter.observe(i) : fotoLaden(i));
 }
@@ -351,7 +365,10 @@ function neuZeichnen() {
 }
 addEventListener("click", e => {
   const a = e.target.closest("a[data-album]"); if (a) { e.preventDefault(); document.getElementById("album-" + a.dataset.album)?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" }); return; }
+  const l = e.target.closest('a[href^="#/"]');
+  if (l) { if ("zurueck" in l.dataset) { e.preventDefault(); return history.back(); } hoch = l.classList.contains("zurueck"); history.replaceState({ ...history.state, y: scrollY, auf: [...document.querySelectorAll("details")].map(d => d.open) }, ""); return; }
   const b = e.target.closest("button"); if (!b) return;
+  if ("zuklappen" in b.dataset) { const d = b.closest("details"); d.open = false; if (d.getBoundingClientRect().top < 0) d.scrollIntoView(); d.querySelector("summary").focus({ preventScroll: true }); return; }
   if (b.dataset.gross) grossZeigen(b.dataset.gross);
   if ("zu" in b.dataset) b.closest("dialog").close();
   if (b.dataset.push) { b.disabled = true; if (b.dataset.push === "an") b.textContent = "Einen Moment …"; pushKlick(b.dataset.push); }
@@ -359,7 +376,7 @@ addEventListener("click", e => {
 function los(inhalt) {
   I = inhalt; document.title = I.meta.titel; gast = gast || speicher.lies("gast"); if (I.gaeste && !gast) return namenFragen(() => los(inhalt));
   T = sauber(window.VORSCHAU_TAGEBUCH || speicher.lies("tagebuch"));
-  addEventListener("hashchange", zeigen); zeigen(); tagebuchHolen(); gastMelden(); pushPruefen();
+  history.scrollRestoration = "manual"; addEventListener("hashchange", zeigen); zeigen(); tagebuchHolen(); gastMelden(); pushPruefen();
   navigator.serviceWorker?.addEventListener("message", e => { if (!e.data?.ziel) return; if ($("dialog[open]")) $("dialog[open]").close(); location.hash = e.data.ziel; tagebuchHolen(); });
   const nachsehen = () => { if (document.hidden) return; if (datum(jetzt()) !== gezeichnet) neuZeichnen(); tagebuchHolen(); gastMelden(); };
   document.addEventListener("visibilitychange", nachsehen); addEventListener("online", nachsehen); setInterval(nachsehen, 150000);
