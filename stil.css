@@ -76,6 +76,7 @@ button,input{font:inherit;color:inherit}
 .ablauf time{font:700 19px/1.25 var(--schmal);font-variant-numeric:tabular-nums}
 .ablauf h3{margin:0 0 3px}
 .ablauf p{margin:0}
+.ablauf .los{font-weight:650;color:var(--offen);margin-bottom:2px}
 .ablauf .fuss,.fuss{display:flex;flex-wrap:wrap;gap:0 18px;align-items:center}
 .fuss a,.fuss button.link,.fuss .marke{display:inline-flex;align-items:center;min-height:44px;margin-bottom:-8px}
 .ablauf li.jetzt{background:linear-gradient(90deg,var(--flaeche),transparent);box-shadow:-18px 0 0 var(--flaeche),inset 4px 0 0 -0px var(--wasser);padding-left:12px}

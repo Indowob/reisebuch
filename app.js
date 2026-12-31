@@ -306,7 +306,7 @@ function seiteHeute(arg) {
   <main class="breite">
     ${!vorher && d === heute ? nochOffen(d) : ""}
     <h2>${d === heute ? "Heute" : "Ablauf"}</h2>
-    <ol class="ablauf">${tag.programm.map((p, i) => `<li${i === aktiv ? ' class="jetzt"' : ""}><time>${h(p.z)}</time><div><h3>${h(p.t)}</h3>${p.x ? `<p>${h(p.x)}</p>` : ""}${p.a || p.k || p.l ? `<div class="fuss">${p.a ? `<span class="marke m-${p.a}">${HALT[p.a]}</span>` : ""}${kLink(p.k)}${p.l ? verweis(p.l[0], p.l[1]) : ""}</div>` : ""}</div></li>`).join("")}</ol>
+    <ol class="ablauf">${tag.programm.map((p, i) => `<li${i === aktiv ? ' class="jetzt"' : ""}><time>${h(p.z)}</time><div><h3>${h(p.t)}</h3>${p.los ? `<p class="los">${h(p.los)}</p>` : ""}${p.x ? `<p>${h(p.x)}</p>` : ""}${p.a || p.k || p.l ? `<div class="fuss">${p.a ? `<span class="marke m-${p.a}">${HALT[p.a]}</span>` : ""}${kLink(p.k)}${p.l ? verweis(p.l[0], p.l[1]) : ""}</div>` : ""}</div></li>`).join("")}</ol>
     ${tag.planb ? `<details class="planb" style="${farbe(tag.ort)}"><summary><span><small>Plan B, ${h(tag.planb.wert)}</small>${h(tag.planb.titel)}</span></summary><div class="innen"><p>${h(tag.planb.text)}</p><ol class="hinweise">${tag.planb.punkte.map(([a, b, k]) => `<li><b>${h(a)}</b>, ${h(b)} ${kLink(k)}</li>`).join("")}</ol></div></details>` : ""}
     ${tag.wetter ? `<p class="leise wetter">${h(tag.wetter)}</p>` : ""}
     <h2>Daran denken</h2><div class="karte">${tag.beachten.length ? punkteListe(tag.beachten, tag.ort) : ""}${haken([], "tag:" + d)}</div>
