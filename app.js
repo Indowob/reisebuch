@@ -1047,6 +1047,7 @@ function neueFassung() {
   const sw = navigator.serviceWorker; if (!sw) return;
   let vorher = !!sw.controller, naechste = 0, gut = 0, laeuft = 0;
   sw.addEventListener("controllerchange", () => { neuWartet = vorher; vorher = true; neuLaden(); });
+  sw.addEventListener("message", e => { if (e.data?.lebt) e.ports[0]?.postMessage(1); });   // Diese Seite lädt sich selbst neu, sobald es passt
   const pruefen = async () => {
     if (document.hidden) return; neuLaden(); if (Date.now() - laeuft < 25000) return; laeuft = Date.now();          // hängt eine Anfrage, geht es nach 25 Sekunden trotzdem weiter
     try {
