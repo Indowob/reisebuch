@@ -576,8 +576,19 @@ function spruchNeu(getippt) {
   const heute = heimDatum(); v.tipp = getippt ? (v.tipp || 0) + 1 : 0; if (v.tag?.[0] !== heute) v.tag = [heute, 0]; if (getippt) v.tag[1]++; if (!getippt || !v.g) { const h = new Date().getHours(), G = S.gruesse, l = [...(h >= 5 && h < 11 ? G.morgen : h >= 11 && h < 18 ? G.tag : h >= 18 && h < 23 ? G.abend : G.nacht), ...(h >= 5 && h < 23 ? G.immer : [])].filter(x => x !== v.g); v.g = l[Math.floor(Math.random() * l.length)]; v.t = Date.now(); }
   speicher.setz("spruch", v); return v;
 }
-/* Drei Punkte wie beim Schreiben im Chat: So viele Sprüche hat das Tier noch auf Lager, verbrauchte sind grau */
-const spruchRest = v => Math.max(0, Math.min(3 - (v.tipp || 0), v.tag?.[0] === heimDatum() ? 8 - v.tag[1] : 8)), punkteRest = v => { const n = spruchRest(v); return `<i class="punkte" aria-hidden="true">${[1, 2, 3].map(k => `<u${k > n ? ' class="weg"' : ""}></u>`).join("")}</i>`; };
+/* Punkte wie beim Schreiben im Chat: So viele Sprüche hat das Tier noch auf Lager, verbrauchte sind grau, sind alle weg, verschwinden sie.
+   Sie leuchten langsam nacheinander auf. Gezeichnet wird Bild für Bild wie die Flamme, nicht per CSS: So bleiben sie nach Wischen oder App-Wechsel nicht stehen */
+const spruchRest = v => Math.max(0, Math.min(3 - (v.tipp || 0), v.tag?.[0] === heimDatum() ? 8 - v.tag[1] : 8)), punkteRest = v => { const n = spruchRest(v); return `<i class="punkte" aria-hidden="true">${n ? [1, 2, 3].map(k => `<u${k > n ? ' class="weg"' : ""}></u>`).join("") : ""}</i>`; };
+let punkteZuletzt = -1e9;                                  // noch nie, auch in den ersten Sekunden nach dem Öffnen
+function punkteAn() {
+  if (ohneBewegung() || performance.now() - punkteZuletzt < 1500) return;              // läuft schon
+  const weich = x => x * x * (3 - 2 * x), bild = t => {
+    const P = $(".punkte"); if (!P) { punkteZuletzt = -1e9; return; } punkteZuletzt = performance.now();
+    [...P.children].forEach((u, k) => { if (u.className) return; const x = ((t / 3300 - k / 6) % 1 + 1) % 1, v = x < .22 ? weich(x / .22) : x < .34 ? 1 : x < .62 ? weich((.62 - x) / .28) : 0; u.style.opacity = (.25 + .75 * v).toFixed(3); u.style.transform = `scale(${(.82 + .36 * v).toFixed(3)})`; });
+    requestAnimationFrame(bild);
+  };
+  punkteZuletzt = performance.now(); requestAnimationFrame(bild);
+}
 function begruessung() {
   if (!gast || !I.sprueche) return ""; let v = speicher.lies("spruch"); if (!v?.g || Math.abs(Date.now() - v.t) > 20 * MIN || (TIERE[gast.a] && v.w !== gast.a)) v = spruchNeu(); const T = TIERE[gast.a];
   return `<button type="button" class="gruss" data-spruch><span class="blase"><b>${h(v.g.replace("{n}", gast.n))}</b>${punkteRest(v)}<span class="satz">${h(v.s)}</span><svg class="zipfel" viewBox="0 0 16 18" aria-hidden="true"><path d="M0 1C3 8 8 12 16 13 10 18 3 17 0 14z"/></svg></span>${T ? tierBild(gast.a) : ""}</button>`;
@@ -608,7 +619,7 @@ function seiteTag(arg) {
 /* Was mit der Uhr geht, läuft auch in einer offenen App weiter: Karte, Programmpunkt und Anrede */
 function mitDerUhr() {
   if (document.hidden) return; const neu = (alt, html) => { if (!alt || !html) return; const t = document.createElement("template"); t.innerHTML = html; if (t.content.firstElementChild && !alt.isEqualNode(t.content.firstElementChild)) alt.replaceWith(t.content.firstElementChild); };
-  neu($("main > .gerade"), $("main > .gerade") && ohneFehler(lageKarte)); neu($(".gruss"), $(".gruss") && ohneFehler(begruessung));
+  neu($("main > .gerade"), $("main > .gerade") && ohneFehler(lageKarte)); neu($(".gruss"), $(".gruss") && ohneFehler(begruessung)); if ($(".punkte")) punkteAn();
   const A = $(".ablauf[data-tag]"); if (!A) return; const a = laeuftGerade(A.dataset.tag);
   [...A.children].forEach((li, i) => { li.classList.toggle("jetzt", i === a); if (i === a) li.setAttribute("aria-current", "time"); else li.removeAttribute("aria-current"); });
 }
@@ -750,7 +761,7 @@ function malen(ev, war) {
   if (war?.auf) document.querySelectorAll("details").forEach((d, i) => { d.open = !!war.auf[i]; });
   if (ev) scrollTo(0, war?.y || 0);
   const t = $(".tage [aria-current]"); if (t) t.parentElement.scrollLeft = t.offsetLeft - t.parentElement.clientWidth / 2 + 25;
-  if (seite === "heute") setTimeout(() => feiern().catch(() => { }), 700);
+  if (seite === "heute") { punkteAn(); setTimeout(() => feiern().catch(() => { }), 700); }
   document.querySelectorAll("img[data-foto]").forEach(i => waechter ? waechter.observe(i) : fotoLaden(i));
 }
 function zahlNeu() { const n = ungesehen().length, i = $(".leiste .sym i"); if (i) { const k = i.closest("a"); if (n) { i.textContent = n > 99 ? "99+" : n; k.setAttribute("aria-label", `Fotos & Videos, ${n} neu`); } else { i.remove(); k.removeAttribute("aria-label"); } } }     // nach dem Ansehen eines einzelnen Bildes
