@@ -307,7 +307,7 @@ async function tagebuchHolen() {
   holt = false;
 }
 
-/* ---------- Wer mitliest: einmal nach dem Vornamen fragen, höchstens einmal am Tag melden ----------
+/* ---------- Wer mitliest: einmal nach dem Vornamen fragen, beim Öffnen melden, höchstens alle zehn Minuten ----------
    Der Zugang dafür reicht nur bis zu dieser einen Liste. Ein Eintrag je Gerät: [1, letzter Besuch, {n: Vorname, g: Gerät, d: Besuchstage, s: Zustelladresse für Mitteilungen, h: Fotos mit Daumen hoch, v: Fassung der App}] */
 const zu64 = u => { let s = ""; u.forEach(x => { s += String.fromCharCode(x); }); return btoa(s); };
 async function einpacken(A, o) {
@@ -344,7 +344,7 @@ function fieberStand() {
 async function gastMelden() {
   const A = I.gaeste, heute = heimDatum(); if (!A || !gast || meldet) return;
   if (!gast.d?.includes(heute)) { gast.d = [...(gast.d || []), heute]; speicher.setz("gast", gast); }                // auch auf dem Gerät: ein Besuch ohne Netz wird beim nächsten Mal nachgetragen
-  const v = I.fassung?.slice(-14); if (gast.m === heute && gast.v === v) return rundeHolen(); meldet = true;
+  const v = I.fassung?.slice(-14); if (gast.m === heute && gast.v === v && Math.abs(Date.now() - (gast.t || 0)) < 600000) return rundeHolen(); meldet = true;
   const kopf = { Accept: "application/vnd.github+json", Authorization: "Bearer " + A.marke };
   try {
     for (let mal = 0; mal < 5; mal++) {
@@ -353,7 +353,7 @@ async function gastMelden() {
       const stand = JSON.stringify([gast.s, gast.h]), da = alle[gast.i]?.[2]; alle[gast.i] = [1, Date.now(), { n: gast.n, g: geraet(), d: [...new Set([...(da?.d || []), ...(gast.d || []), heute])].sort(), ...(gast.s ? { s: gast.s } : {}), ...(gast.h?.length ? { h: gast.h } : {}), ...(v ? { v } : {}) }];
       const w = await holen(A.ort, kopf, { method: "PUT", body: JSON.stringify({ message: "Besuch", content: await einpacken(A, alle), ...(sha ? { sha } : {}) }) });
       if (w.ok && JSON.stringify([gast.s, gast.h]) !== stand) continue;                   // inzwischen Mitteilungen umgestellt oder Daumen gehoben: noch einmal
-      if (w.ok) { gast.m = heute; gast.v = v; speicher.setz("gast", gast); ohneFehler(() => rundeMerken(alle)); break; }
+      if (w.ok) { gast.m = heute; gast.v = v; gast.t = Date.now(); speicher.setz("gast", gast); ohneFehler(() => rundeMerken(alle)); break; }
       if (w.status !== 409 && w.status !== 422) break;
       await new Promise(ok => setTimeout(ok, 300 + Math.random() * 900));                // ein anderes Gerät war schneller: neu holen
     }
@@ -503,6 +503,39 @@ function fieberKarte() {
   const f = fieberStand(); if (!f) return ""; const [titel, text, ring] = fieberText(f);
   return `<a class="fieber" href="#/fieber"><span class="oben"><b>Dein Reisefieber</b><small>${f.bisher ? `${f.f} von ${I.tage.length} Tagen` : ""}</small></span>${f.bisher && heimDatum() <= I.tage.at(-1).d ? '<small class="wie">Schau jeden Tag hier rein, dann wächst deine Flamme.</small>' : ""}${flammenBalken(f.f)}<span class="unten"><b>${mitBild(titel)}</b><small>${mitBild(text)}</small>${ring ? `<small>${mitBild(ring)}</small>` : ""}</span></a>`;
 }
+/* Ein neues Abzeichen bekommt einen Auftritt: Das Schloss wackelt und springt auf, das Abzeichen ploppt groß heraus, Konfetti, dann fliegt es an seinen Platz in der Leiste.
+   Je Abzeichen nur einmal. Antippen kürzt ab. Liegt neben dem body, damit ein Neuzeichnen der Seite nicht stört */
+let feiert = false;
+function konfetti(C, ab) {
+  const d = Math.min(2, devicePixelRatio || 1), B = C.width = innerWidth * d, H = C.height = innerHeight * d, g = C.getContext("2d"), L = [], FARBEN = ["#ffb13b", "#ff6b4a", "#2ba3b2", "#ffe08a", "#f0f8f7", "#ee7fac", "#58c98b"];
+  const wurf = (x, y, n, mitte, breite, kraft) => { for (let i = 0; i < n; i++) { const w = mitte + (Math.random() - .5) * breite, v = kraft * (.35 + Math.random() * .75) * d; L.push({ x: x * B, y: y * H, vx: Math.cos(w) * v, vy: Math.sin(w) * v, w: Math.random() * 6.3, dw: (Math.random() - .5) * .3, k: Math.random() * 6.3, dk: .1 + Math.random() * .2, g: (5 + Math.random() * 6) * d, f: FARBEN[i % FARBEN.length], a: i % 4 }); } };
+  wurf(.5, .4, 110, -Math.PI / 2, Math.PI * 2, 13); setTimeout(() => wurf(0, .9, 60, -1.1, .6, 21), 240); setTimeout(() => wurf(1, .9, 60, -2.04, .6, 21), 380);
+  let zuvor = performance.now(); const von = zuvor; (function bild(t) {
+    const s = Math.min(3, (t - zuvor) / 16.7); zuvor = t; g.clearRect(0, 0, B, H);
+    for (const p of L) {
+      p.vx *= .985 ** s; p.vy = p.vy * .985 ** s + .17 * d * s; p.x += p.vx * s; p.y += p.vy * s; p.w += p.dw * s; p.k += p.dk * s; if (p.y > H + 20) continue;
+      g.save(); g.translate(p.x + Math.sin(p.k * .7) * 3 * d, p.y); g.rotate(p.w); g.scale(1, Math.cos(p.k)); g.globalAlpha = Math.max(0, Math.min(1, (4600 - (t - von)) / 900)); g.fillStyle = p.f;
+      if (p.a === 0) { g.beginPath(); g.arc(0, 0, p.g * .5, 0, 7); g.fill(); } else if (p.a === 1) g.fillRect(-p.g * .22, -p.g, p.g * .44, p.g * 2); else g.fillRect(-p.g * .6, -p.g * .4, p.g * 1.2, p.g * .8); g.restore();
+    }
+    if (t - von < 4600) requestAnimationFrame(bild); else ab();
+  })(zuvor);
+}
+async function feiern() {
+  const f = fieberStand(), a = f?.bisher ? abzeichenVon(f.f) : null, karte = $("a.fieber"); if (!a || feiert || !karte || document.hidden || $("dialog[open]") || heimDatum() > I.tage.at(-1).d || !I.fieber.feier || a[0] <= (speicher.lies("gefeiert") || 0)) return;
+  speicher.setz("gefeiert", a[0]); if (ohneBewegung()) return; feiert = true; const R = document.documentElement, E = document.createElement("div"); E.className = "feier"; E.setAttribute("role", "status");
+  E.innerHTML = `<canvas></canvas><div class="auftritt"><span class="orden-gross"><i class="riegel">${SCHLOSS}</i><i class="bild">${a[1]}</i></span><small>Neues Abzeichen</small><b>${h(a[2])}</b></div>`; R.append(E); R.classList.add("feiert");
+  let weiter; const getippt = new Promise(r => { weiter = r; }), warte = ms => Promise.race([new Promise(r => setTimeout(r, ms)), getippt]), q = s => E.querySelector(s), O = q(".orden-gross"), fest = { fill: "forwards" }, feder = "cubic-bezier(.2,1.6,.4,1)"; E.addEventListener("click", weiter);
+  try {
+    E.animate({ opacity: [0, 1] }, { duration: 260 }); O.animate({ transform: ["scale(.3)", "scale(.72)"] }, { duration: 320, easing: feder, ...fest }); await warte(420);
+    q(".riegel").animate({ transform: [0, -14, 13, -12, 11, -8, 6, 0].map((w, i) => `rotate(${w}deg) scale(${1 + i * .03})`) }, { duration: 620 }); await warte(620);
+    O.classList.add("offen"); konfetti(q("canvas"), () => E.remove());
+    O.animate({ transform: ["scale(.72)", "scale(1.32)", "scale(.94)", "scale(1)"], offset: [0, .38, .7, 1] }, { duration: 720, easing: "ease-out", ...fest }); q(".bild").animate({ transform: ["scale(0) rotate(-40deg)", "scale(1.25) rotate(8deg)", "scale(1) rotate(0)"] }, { duration: 620, easing: "ease-out", ...fest });
+    q("small").animate({ opacity: [0, 1], transform: ["translateY(14px)", "none"] }, { duration: 380, delay: 260, easing: "ease-out", ...fest }); q("b").animate({ opacity: [0, 1], transform: ["translateY(18px) scale(.9)", "none"] }, { duration: 460, delay: 360, easing: feder, ...fest }); await warte(2500);
+    const z = ($(".marken .neu") || [...document.querySelectorAll(".marken .da")].at(-1))?.getBoundingClientRect(), v = O.getBoundingClientRect(), da = z && z.top > 0 && z.bottom < innerHeight; [q("small"), q("b")].forEach(x => x.animate({ opacity: [1, 0] }, { duration: 200, ...fest })); E.classList.add("geht");
+    await O.animate({ transform: ["none", da ? `translate(${(z.left + z.width / 2 - v.left - v.width / 2).toFixed(1)}px,${(z.top + z.height / 2 - v.top - v.height / 2).toFixed(1)}px) scale(${(z.width / v.width).toFixed(3)})` : "scale(.2)"], opacity: [1, da ? 1 : 0] }, { duration: 620, easing: "cubic-bezier(.6,-.1,.4,1)", ...fest }).finished;
+  } catch { /* dann eben ohne Auftritt */ }
+  O.style.visibility = "hidden"; R.classList.remove("feiert"); feiert = false; ($(".marken .neu") || [...document.querySelectorAll(".marken .da")].at(-1))?.animate({ transform: ["scale(1)", "scale(1.5)", "scale(1)"] }, { duration: 420, easing: "ease-out" }); setTimeout(() => E.remove(), 4000);
+}
 const PERSON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.200" r="4.200"/><path d="M4 21c0-4.600 3.500-7.500 8-7.500s8 2.900 8 7.500z"/></svg>';
 function podest(f) {
   const R = f.runde, selbst = '<p class="mitte-text"><b>Ihr seid außer Konkurrenz</b><span class="leise">Ihr reist selbst mit. Eure Flamme brennt trotzdem, aufs Treppchen kommen nur die Daheimgebliebenen.</span></p>';
@@ -587,6 +620,7 @@ function malen(ev, war) {
   if (war?.auf) document.querySelectorAll("details").forEach((d, i) => { d.open = !!war.auf[i]; });
   if (ev) scrollTo(0, war?.y || 0);
   const t = $(".tage [aria-current]"); if (t) t.parentElement.scrollLeft = t.offsetLeft - t.parentElement.clientWidth / 2 + 25;
+  if (seite === "heute") setTimeout(() => feiern().catch(() => { }), 700);
   document.querySelectorAll("img[data-foto]").forEach(i => waechter ? waechter.observe(i) : fotoLaden(i));
 }
 function zahlNeu() { const n = ungesehen().length, i = $(".leiste .sym i"); if (i) { const k = i.closest("a"); if (n) { i.textContent = n > 99 ? "99+" : n; k.setAttribute("aria-label", `Fotos & Videos, ${n} neu`); } else { i.remove(); k.removeAttribute("aria-label"); } } }     // nach dem Ansehen eines einzelnen Bildes
