@@ -399,6 +399,9 @@ a.ticket small{font-size:11px;font-weight:700;letter-spacing:.04em;padding:1px 5
 #leben .zeichen{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;font-weight:400}
 #leben.nurpunkt .bild{display:none}#leben.nurpunkt .punkt{display:block}
 #leben.nurpunkt .puls{r:22px}
+#leben.amweg :is(.knopf,.puls){display:none}#leben.amweg .zeichen{font-size:46px}#leben[data-richtung=hin] .zeichen{rotate:45deg}#leben[data-richtung=her] .zeichen{rotate:-135deg}
+#anreise[hidden]{display:none}#anreise text{fill:#a9c2c5;font-weight:500}#anreise text.an{fill:#fff;font-weight:700}#anreise circle:not(.schein){fill:#0b2f39;stroke:#7fa3a8;stroke-width:4}#anreise circle.an{fill:#ffd88a;stroke:#ffd88a}
+#anreise path{fill:none;stroke-linecap:round}#anreise .offen{stroke:#7fa3a8;stroke-width:4;stroke-dasharray:1 13}#anreise .weg{stroke:#ffd88a;stroke-width:5}
 #leben.faehrt .bild{animation:schaukeln 2.2s ease-in-out infinite}
 #leben[data-art=musik] .bild,#leben[data-art=party] .bild{animation:wippen .94s ease-in-out infinite}
 #leben .spruch{opacity:0;pointer-events:none}#leben .spruch rect{fill:#fff}#leben .spruch text{fill:#0b2027;font-weight:700}
@@ -413,7 +416,7 @@ a.ticket small{font-size:11px;font-weight:700;letter-spacing:.04em;padding:1px 5
 @keyframes ortwink{40%{transform:scale(1.55)}70%{transform:scale(.92)}}
 .landkarte a:active .ortpunkt{transform:scale(1.35)}
 .etappenweg.kommt{stroke-dasharray:1 12;opacity:.75}
-.lage{margin:12px 0 0;padding:10px 16px;background:var(--flaeche);border:1px solid var(--linie);border-radius:12px;font-size:18px;line-height:1.35}
+.lage{margin:14px 0 0;padding:11px 16px 12px;border:1.5px solid transparent;border-radius:16px;color:#f0f8f7;background:linear-gradient(100deg,#0b3540,#0a2f3a 60%,#0c3742) padding-box,linear-gradient(112deg,rgba(255,228,168,.95) 0,rgba(255,224,160,.5) 26%,rgba(255,224,160,.2) 58%,rgba(255,224,160,.5) 100%) border-box;box-shadow:0 6px 18px rgba(0,0,0,.18);font-size:18px;line-height:1.35}.lage .leise{color:#b3d0d3}.lage .leise:first-child:not(:last-child){color:#ffe0a0}
 .lage b{display:block}.lage .klein{display:block}
 @media (prefers-reduced-motion:reduce){#leben *,.landkarte.winkt .ortpunkt{animation:none!important}#leben .puls{opacity:.35}#leben.sagt .spruch{opacity:1}}
 /* Fankurve */
