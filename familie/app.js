@@ -103,7 +103,7 @@ function flamme(C) {
 }
 const mitBild = s => h(s).replace(/^(\p{Extended_Pictographic}\S*) /u, '<i class="davor">$1</i>');
 const flammenAn = () => document.querySelectorAll("canvas.flamme:not([data-an])").forEach(c => { c.dataset.an = ""; flamme(c); });
-const flammenBalken = (f, gross = "") => `<div class="glut${gross}"><canvas class="flamme" data-anteil="${(f / I.tage.length).toFixed(4)}" role="img" aria-label="${f} von ${I.tage.length} Tagen"></canvas><div class="marken">${I.fieber.abzeichen.map(([n, bild, name]) => `<span class="${f >= n ? "da" : "zu"}" style="left:${(n / I.tage.length * 100).toFixed(2)}%" title="${h(name)}"><i>${f >= n ? bild : SCHLOSS}</i></span>`).join("")}</div></div>`;
+const flammenBalken = (f, gross = "") => `<div class="glut${gross}"><canvas class="flamme" data-anteil="${(f / I.tage.length).toFixed(4)}" role="img" aria-label="${f} von ${I.tage.length} Tagen"></canvas><div class="marken">${I.fieber.abzeichen.map(([n, bild, name]) => `<span class="${f >= n ? "da" : "zu"}${f === n ? " neu" : ""}" style="left:${(n / I.tage.length * 100).toFixed(2)}%" title="${f >= n ? h(name) : "Noch geheim"}"><i>${f >= n ? bild : SCHLOSS}</i></span>`).join("")}</div></div>`;
 const SCHLOSS = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.500" width="14" height="10" rx="2.200"/><path d="M8 10.500V7.500a4 4 0 0 1 8 0v3"/></svg>';
 /* Aufklappen und Zuklappen gleitet, statt zu springen */
 function klappen(d, auf) {
@@ -496,12 +496,12 @@ function fieberText(f) {
   if (!f.bisher) return ["Bald geht es los", "Ab dem 1. Januar bringt jeder Tag, an dem du hier reinschaust, die Flamme ein Stück weiter."];
   if (heute > I.tage.at(-1).d) return [a ? `${a[1]} ${a[2]}` : "Danke!", f.platz && f.runde.length > 1 ? `Endstand: Platz ${f.platz}. Danke fürs Mitreisen!` : "Danke fürs Mitreisen!"];
   if (f.luecke >= 3) return [`🥀 Du warst ${f.luecke === 7 ? "eine Woche" : `${f.luecke} Tage`} nicht da`, "Unsere Palme ließ schon die Blätter hängen. Schön, dass du wieder reinschaust!"];
-  if (f.f >= I.tage.length) return [`${a[1]} ${a[2]}`, "Alle Tage dabei. Mehr geht nicht!"];
-  return [a ? `${a[1]} ${a[2]}` : "Reisefieber", f.ring && f.d.length < f.bisher ? "🛟 Der Rettungsring hat dir einen verpassten Tag geschenkt." : n ? `Noch ${n[0] - f.f} ${n[0] - f.f === 1 ? "Tag" : "Tage"} bis ${n[2]}.` : ""];
+  if (f.f >= I.tage.length) return [`${a[1]} Freigeschaltet: ${a[2]}!`, "Alle Tage dabei. Mehr geht nicht!"];
+  return [a ? `${a[1]} ${a[0] === f.f ? `Freigeschaltet: ${a[2]}!` : `Dein Abzeichen: ${a[2]}`}` : "Dein Reisefieber", n ? `${n[0] - f.f === 1 ? "Schau morgen wieder rein, dann lüftet sich das nächste Geheimnis." : `Noch ${n[0] - f.f} Tage reinschauen, dann lüftet sich das nächste Geheimnis.`} Tipp: ${n[3]}` : "", f.ring && f.d.length < f.bisher ? "🛟 Der Rettungsring hat dir einen verpassten Tag geschenkt." : ""];
 }
 function fieberKarte() {
-  const f = fieberStand(); if (!f) return ""; const [titel, text] = fieberText(f);
-  return `<a class="fieber" href="#/fieber"><span class="oben"><b>Reisefieber</b><small>${f.bisher ? `${f.f} von ${I.tage.length} Tagen` : ""}</small></span>${flammenBalken(f.f)}<span class="unten"><b>${mitBild(titel)}</b><small>${mitBild(text)}</small></span></a>`;
+  const f = fieberStand(); if (!f) return ""; const [titel, text, ring] = fieberText(f);
+  return `<a class="fieber" href="#/fieber"><span class="oben"><b>Dein Reisefieber</b><small>${f.bisher ? `${f.f} von ${I.tage.length} Tagen` : ""}</small></span>${f.bisher && heimDatum() <= I.tage.at(-1).d ? '<small class="wie">Schau jeden Tag hier rein, dann wächst deine Flamme.</small>' : ""}${flammenBalken(f.f)}<span class="unten"><b>${mitBild(titel)}</b><small>${mitBild(text)}</small>${ring ? `<small>${mitBild(ring)}</small>` : ""}</span></a>`;
 }
 const PERSON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.200" r="4.200"/><path d="M4 21c0-4.600 3.500-7.500 8-7.500s8 2.900 8 7.500z"/></svg>';
 function podest(f) {
@@ -514,9 +514,9 @@ function podest(f) {
     <p class="mitte-text"><b>${platz === 1 ? "Du stehst ganz oben!" : `Du stehst auf Platz ${platz}${oben ? "" : ` von ${R.length}`}`}</b><span class="leise">${f.p} Punkte${!vor ? ". Weiter so!" : vor.p <= f.p ? ". Für Platz 1 fehlen dir noch Reisetage." : `, noch ${fehlt} bis Platz ${vor.platz}`}</span></p>`;
 }
 function seiteFieber() {
-  const f = ohneFehler(fieberStand, null); if (!f) return seiteTag(); const [titel, text] = fieberText(f), foto = T.fotos.length;
-  return `${kopf("Reisefieber", f.bisher ? `${f.f} von ${I.tage.length} Reisetagen dabei` : "Ab dem 1. Januar zählt jeder Tag.", ["Heute", "#/heute"])}<main class="breite"><div class="fieber still">${flammenBalken(f.f, " hoch")}<span class="unten"><b>${mitBild(titel)}</b><small>${mitBild(text)}</small></span></div>
-    <h2>Abzeichen</h2><ul class="orden-liste">${I.fieber.abzeichen.map(([n, bild, name]) => `<li class="${f.f >= n ? "da" : "zu"}"><i>${f.f >= n ? bild : SCHLOSS}</i><b>${h(name)}</b><small>${n === 1 ? "1 Tag" : `${n} Tage`}</small></li>`).join("")}</ul>
+  const f = ohneFehler(fieberStand, null); if (!f) return seiteTag(); const [titel, text, ring] = fieberText(f), foto = T.fotos.length;
+  return `${kopf("Dein Reisefieber", f.bisher ? `An ${f.f} von ${I.tage.length} Reisetagen dabei` : "Ab dem 1. Januar zählt jeder Tag.", ["Heute", "#/heute"])}<main class="breite"><p class="vorweg">An jedem Reisetag, an dem du hier reinschaust, wächst deine Flamme und du sammelst Abzeichen. Alle, die mitlesen, haben ihre eigene Flamme.</p><div class="fieber still">${flammenBalken(f.f, " hoch")}<span class="unten"><b>${mitBild(titel)}</b><small>${mitBild(text)}</small>${ring ? `<small>${mitBild(ring)}</small>` : ""}</span></div>
+    <h2>Deine Abzeichen</h2><ul class="orden-liste">${I.fieber.abzeichen.map(([n, bild, name]) => `<li class="${f.f >= n ? "da" : "zu"}"><i>${f.f >= n ? bild : SCHLOSS}</i><b>${f.f >= n ? h(name) : "Geheim"}</b><small>${n === 1 ? "1 Tag dabei" : f.f >= n ? `${n} Tage dabei` : `ab ${n} Tagen`}</small></li>`).join("")}</ul>
     <h2>Siegertreppchen</h2>${podest(f)}
     <details class="reihe" style="margin-top:22px"><summary><span class="mitte"><b>So wird gezählt</b><small>Tage, Daumen und der Rettungsring</small></span></summary><div class="innen"><p>Jeder Reisetag, an dem du die App öffnest, bringt die Flamme weiter. Die Tage müssen nicht aufeinander folgen.</p><p>Der Rettungsring 🛟 schenkt dir einmal einen verpassten Tag.</p><p>Fürs Treppchen gibt es bis zu 70 Punkte für deine Tage und bis zu 30 für Daumen unter Fotos. Bisher hast du ${f.h.size} von ${foto} ${foto === 1 ? "Foto" : "Fotos"} einen Daumen gegeben. Für Platz 1 musst du mindestens halb so oft da gewesen sein wie der Fleißigste.</p><p class="leise">Die anderen sehen deinen Namen nicht.</p></div></details></main>`;
 }

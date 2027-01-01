@@ -528,6 +528,8 @@ a.ticket small{font-size:11px;font-weight:700;letter-spacing:.04em;padding:1px 5
 .fieber.still{margin-top:22px}
 .fieber .oben{display:flex;justify-content:space-between;align-items:baseline}.fieber .oben b{font:700 20px/1.2 var(--schmal)}
 .fieber small{color:#a9c0c4;font-size:15px;line-height:1.4}
+@keyframes frei{25%{transform:scale(.4) rotate(-25deg)}65%{transform:scale(1.7) rotate(10deg)}}.marken .neu i{animation:frei 1s 1.1s cubic-bezier(.3,.7,.3,1)}
+.fieber .wie{display:block;margin-top:2px}.vorweg{margin:20px 0 0}.vorweg+.fieber.still{margin-top:14px}
 .fieber .unten b{display:block;font:700 19px/1.25 var(--schmal)}.fieber .unten small{display:block}
 .glut{position:relative;margin:2px 0 12px}
 .glut canvas{display:block;width:calc(100% + 32px);margin:0 -16px;height:62px}
@@ -564,4 +566,4 @@ a.ticket small{font-size:11px;font-weight:700;letter-spacing:.04em;padding:1px 5
 .magklein[aria-pressed=true] .daumen{background:#ff5a1f;animation:plopp .35s ease-out}
 .magklein[aria-pressed=true] .daumen path{fill:currentColor;fill-opacity:.35}
 @keyframes plopp{0%{transform:scale(.6)}60%{transform:scale(1.25)}100%{transform:none}}
-@media (prefers-reduced-motion:reduce){.stufe.ich .wer,.magklein .daumen{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.marken .neu i,.stufe.ich .wer,.magklein .daumen{animation:none!important}}
