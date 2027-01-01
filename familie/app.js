@@ -237,7 +237,10 @@ function lage(ms = jetzt()) {
   const [alt, neu, wechsel] = K.heim[d], heim = m < wechsel ? alt : neu, A = planAenderung(d), eigen = A.eigene.filter(([z]) => m >= minuten(z) && m < minuten(z) + 90).at(-1);
   if (eigen) return { art: "eigen", text: eigen[1], p: heim, plan: true };
   const e = liste.find(([v, b]) => m >= v && m < b && !A.aus.some(z => Math.abs(minuten(z) - v) <= 20));
-  if (e) { const [v, b, art, text, pts, a, z] = e, flugHin = n === 0 && b === 1440; return { art, text, p: aufKurve(pts, a, z, (ms % TAGMS / MIN - v) / (b - v)), plan: true, faehrt: z > a, noch: z > a || art === "flug" ? (flugHin ? 1080 - m + 490 : b - m) : 0 }; }
+  if (e) {
+    const [v, b, art, text, pts, a, z] = e, flugHin = n === 0 && b === 1440, noch = flugHin ? 1080 - m + 490 : b - m, dauer = flugHin || (n === 1 && v === 0 && art === "flug") ? 1080 - K.leben[I.tage[0].d].at(-1)[0] + 490 : b - v;      // der Hinflug geht über Mitternacht
+    return { art, text, teil: Math.min(1, Math.max(0, 1 - noch / dauer)), p: aufKurve(pts, a, z, (ms % TAGMS / MIN - v) / (b - v)), plan: true, faehrt: z > a, noch: z > a || art === "flug" ? noch : 0 };
+  }
   if (m >= 1410 || m < 450) { const t = m < 720 ? tag : I.tage[n + 1]; return { art: "schlafen", text: "Schlafenszeit", dazu: t ? `${m < 720 ? "Heute" : "Morgen"}: ${t.titel}` : "", p: heim }; }
   const o = I.orte.find(o => o.lon === heim[0]); return { art: "", text: o ? `${o.name.startsWith("Koh") ? "Auf" : "In"} ${o.name}` : "Unterwegs", p: heim, plan: true };
 }
@@ -619,11 +622,31 @@ function seiteTag(arg) {
 /* Was mit der Uhr geht, läuft auch in einer offenen App weiter: Karte, Programmpunkt und Anrede */
 function mitDerUhr() {
   if (document.hidden) return; const neu = (alt, html) => { if (!alt || !html) return; const t = document.createElement("template"); t.innerHTML = html; if (t.content.firstElementChild && !alt.isEqualNode(t.content.firstElementChild)) alt.replaceWith(t.content.firstElementChild); };
-  neu($("main > .gerade"), $("main > .gerade") && ohneFehler(lageKarte)); neu($(".gruss"), $(".gruss") && ohneFehler(begruessung)); if ($(".punkte")) punkteAn();
+  const G = $("main > .gerade"); if (G) { const t = document.createElement("template"); t.innerHTML = ohneFehler(lageKarte); const g = t.content.firstElementChild, w = G.querySelector(".worte"), n = g?.querySelector(".worte"); if (g && (!n || g.dataset.bild !== G.dataset.bild)) G.replaceWith(g); else if (n && !w.isEqualNode(n)) w.replaceWith(n); drehenAn(); }
+  neu($(".gruss"), $(".gruss") && ohneFehler(begruessung)); if ($(".punkte")) punkteAn();
   const A = $(".ablauf[data-tag]"); if (!A) return; const a = laeuftGerade(A.dataset.tag);
   [...A.children].forEach((li, i) => { li.classList.toggle("jetzt", i === a); if (i === a) li.setAttribute("aria-current", "time"); else li.removeAttribute("aria-current"); });
 }
-const lageKarte = () => { const l = lage(); if (!l) return uhrzeile(); const bild = l.art === "eigen" ? "📍" : I.karte.arten[l.art]?.[0]; return `<a class="gerade" href="#/reise"><span class="gross-bild" aria-hidden="true">${bild || "<i></i>"}</span><span class="mitte">${l.plan ? '<small>Laut Plan gerade</small>' : ""}<b>${h(l.text)}</b><small>${[l.noch ? nochText(l.noch) : "", l.dazu || "", `in Thailand ist es ${uhr(thaiMs())} Uhr`].filter(Boolean).map(h).join(" · ")}</small></span></a>`; };
+/* „Laut Plan gerade“ als kleine Bühne: Lampe, Lichtkegel, darin dreht sich das Symbol in 14 Sekunden einmal um sich selbst. Darunter, wie weit der Programmpunkt ist */
+const SPOT = '<svg class="licht" viewBox="0 0 104 88" aria-hidden="true"><defs><linearGradient id="spot-strahl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff1cc" stop-opacity=".62"/><stop offset=".55" stop-color="#ffe9b8" stop-opacity=".2"/><stop offset="1" stop-color="#ffe9b8" stop-opacity=".1"/></linearGradient><radialGradient id="spot-boden"><stop offset="0" stop-color="#fff0c8" stop-opacity=".62"/><stop offset=".55" stop-color="#ffe6ae" stop-opacity=".26"/><stop offset="1" stop-color="#ffe6ae" stop-opacity="0"/></radialGradient><filter id="spot-weich" x="-20%" y="-10%" width="140%" height="120%"><feGaussianBlur stdDeviation="2.200"/></filter><filter id="spot-weicher" x="-20%" y="-10%" width="140%" height="120%"><feGaussianBlur stdDeviation="4"/></filter></defs><path d="M46 5h12l33 66c-9 9-69 9-78 0z" fill="url(#spot-strahl)" opacity=".6" filter="url(#spot-weicher)"/><path d="M48 5h8l23 67c-8 6-46 6-54 0z" fill="url(#spot-strahl)" filter="url(#spot-weich)"/><ellipse cx="52" cy="73" rx="40" ry="9.500" fill="url(#spot-boden)"/><path d="M42 0h20l2.500 5.500q-12.500 3-25 0z" fill="#04181e"/><ellipse cx="52" cy="6" rx="10" ry="1.700" fill="#fff6df"/></svg>';
+function lageKarte() {
+  const l = lage(); if (!l) return uhrzeile(); const bild = l.art === "eigen" ? "📍" : I.karte.arten[l.art]?.[0] || "📍", seite = `<span class="dreht">${Array.from({ length: 13 }, (_, k) => `<i style="transform:translateZ(${((k - 6) * .4).toFixed(1)}px)">${bild}</i>`).join("")}</span>`;
+  const fest = s => s.replace(/ /g, "\u00a0"), zeile = [l.noch ? fest(nochText(l.noch).replace("etwa ", "").replace("Minuten", "Min.").replace("Stunden", "Std.")) : "", l.dazu || "", fest(`Thailand ${uhr(thaiMs())} Uhr`)].filter(Boolean).map(h).join(" · ");          // umgebrochen wird nur zwischen den Angaben
+  return `<a class="gerade" href="#/reise" data-bild="${bild}"><span class="szene" aria-hidden="true">${SPOT}${seite}${seite}</span><span class="worte"><small class="live">${l.plan ? "Laut Plan gerade" : "Gerade"}</small><b>${h(l.text)}</b><small>${zeile}</small>${l.plan && l.teil >= 0 ? `<span class="fortschritt" aria-hidden="true"><i style="width:${Math.max(3, l.teil * 100).toFixed(1)}%"></i></span>` : ""}</span></a>`;
+}
+/* Die Drehung läuft Bild für Bild wie Flamme und Punkte, vorn und hinten ruhiger. Ein flaches Symbol wäre genau von der Seite unsichtbar:
+   Es wird darum nie schmaler als ein Sechstel, Vorder- und Rückseite gehen an der schmalsten Stelle weich ineinander über */
+let drehtZuletzt = -1e9;
+function drehenAn() {
+  if (ohneBewegung() || performance.now() - drehtZuletzt < 1500) return; const weich = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+  const bild = t => {
+    const [v, r] = document.querySelectorAll(".gerade .dreht"); if (!r) { drehtZuletzt = -1e9; return; } drehtZuletzt = performance.now();
+    const w = t / 7000 * Math.PI, d = w - .3 * Math.sin(2 * w), c = Math.cos(d), phi = Math.acos(Math.min(1, Math.sqrt(c * c + .028 * (1 - c * c)))) * 180 / Math.PI * (Math.sin(d) < 0 ? -1 : 1);
+    [[v, phi, weich(1 + c / .16)], [r, 180 - phi, weich(1 - c / .16)]].forEach(([s, grad, da]) => { s.style.transform = `rotateY(${grad.toFixed(2)}deg)`; if (s.da === da) return; s.da = da; s.style.visibility = da ? "visible" : "hidden"; for (const x of s.children) x.style.opacity = da; });
+    requestAnimationFrame(bild);
+  };
+  drehtZuletzt = performance.now(); requestAnimationFrame(bild);
+}
 /* Reisefieber: Karte auf der Startseite, Einzelheiten beim Antippen */
 function fieberText(f) {
   const a = abzeichenVon(f.f), n = I.fieber.abzeichen.find(([t]) => t > f.f), heute = heimDatum();
@@ -761,7 +784,7 @@ function malen(ev, war) {
   if (war?.auf) document.querySelectorAll("details").forEach((d, i) => { d.open = !!war.auf[i]; });
   if (ev) scrollTo(0, war?.y || 0);
   const t = $(".tage [aria-current]"); if (t) t.parentElement.scrollLeft = t.offsetLeft - t.parentElement.clientWidth / 2 + 25;
-  if (seite === "heute") { punkteAn(); setTimeout(() => feiern().catch(() => { }), 700); }
+  if (seite === "heute") { punkteAn(); drehenAn(); setTimeout(() => feiern().catch(() => { }), 700); }
   document.querySelectorAll("img[data-foto]").forEach(i => waechter ? waechter.observe(i) : fotoLaden(i));
 }
 function zahlNeu() { const n = ungesehen().length, i = $(".leiste .sym i"); if (i) { const k = i.closest("a"); if (n) { i.textContent = n > 99 ? "99+" : n; k.setAttribute("aria-label", `Fotos & Videos, ${n} neu`); } else { i.remove(); k.removeAttribute("aria-label"); } } }     // nach dem Ansehen eines einzelnen Bildes

@@ -572,10 +572,16 @@ a.ticket small{font-size:11px;font-weight:700;letter-spacing:.04em;padding:1px 5
 .bescheid-zeile{margin-top:26px}
 @media (min-width:900px){.leiste a{position:relative}.leiste .sym{position:static;margin:0}.leiste .sym i{left:auto;right:6px;top:50%;margin-top:-10px}}
 /* Startseite: was gerade passiert */
-.gerade{display:flex;align-items:center;gap:14px;margin:18px 0 0;padding:12px 16px;background:var(--flaeche);border:1px solid var(--linie);border-radius:14px;color:inherit;text-decoration:none}
-.gerade .gross-bild{flex:none;width:46px;height:46px;display:flex;align-items:center;justify-content:center;font-size:32px;line-height:1}
-.gerade .gross-bild i{width:18px;height:18px;border-radius:50%;background:#ff3b30;box-shadow:0 0 0 6px rgba(255,59,48,.22)}
-.gerade .mitte{min-width:0}.gerade b{display:block;font:700 20px/1.2 var(--schmal)}.gerade small{display:block;font-size:15px;line-height:1.35;color:var(--tinte2)}
+/* Kleine Bühne, in beiden Darstellungen dunkel wie der Seitenkopf. Der Rand ist bei der Lampe am hellsten */
+.gerade{position:relative;display:flex;align-items:center;gap:6px;min-height:92px;margin:16px 0 0;padding:0 15px 0 0;overflow:hidden;border:1.5px solid transparent;border-radius:16px;color:#f0f8f7;text-decoration:none;background:radial-gradient(120px 110px at 52px 60%,#17505d 0,transparent 100%) padding-box,linear-gradient(100deg,#0b3540,#0a2f3a 60%,#0c3742) padding-box,linear-gradient(112deg,rgba(255,228,168,.95) 0,rgba(255,224,160,.5) 26%,rgba(255,224,160,.2) 58%,rgba(255,224,160,.5) 100%) border-box;box-shadow:inset 0 0 0 1px rgba(3,22,28,.55),0 6px 18px rgba(0,0,0,.22)}
+.gerade .szene{position:relative;flex:none;align-self:flex-start;width:104px;height:88px;perspective:260px;perspective-origin:50% 62%}.gerade .szene svg{position:absolute;inset:0;width:104px;height:88px}
+.gerade .dreht{position:absolute;left:52px;top:51px;width:0;height:0;transform-style:preserve-3d;will-change:transform}.gerade .dreht+.dreht{visibility:hidden}
+.gerade .dreht i{position:absolute;left:-24px;top:-22px;width:48px;height:44px;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:33px;line-height:1}
+.gerade .worte{flex:1;min-width:0;padding:10px 0 11px}.gerade b{display:block;margin:2px 0 1px;font:700 21px/1.15 var(--schmal);text-wrap:balance}.gerade small{display:block;font-size:14.5px;line-height:1.35;color:#b3d0d3}
+.gerade .live{display:flex;align-items:center;gap:7px;font-size:14px;line-height:1.3;color:#ffe0a0}.gerade .live::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;animation:lebt 2.6s ease-out infinite}
+.gerade .fortschritt{display:block;height:3px;margin-top:6px;border-radius:2px;background:rgba(255,255,255,.13);overflow:hidden}.gerade .fortschritt i{display:block;height:100%;border-radius:2px;background:#ffd98a}
+@keyframes lebt{0%{box-shadow:0 0 0 0 rgba(255,224,160,.45)}70%,100%{box-shadow:0 0 0 8px rgba(255,224,160,0)}}
+@media (prefers-reduced-motion:reduce){.gerade .live::before{animation:none}}
 /* Reisefieber: immer auf dunklem Grund, sonst leuchtet kein Feuer */
 /* Dieselbe Dschungelfarbe und derselbe Goldrand wie die Bühne des Treppchens: Beides gehört zusammen */
 .fieber{display:block;margin:12px 0 0;padding:14px 18px 16px;border-radius:16px;background:radial-gradient(95% 120% at 78% 8%,#2a7557 0,#14503f 42%,#0a2c26 100%);border:2px solid #b98a2c;color:#f3f8f7;text-decoration:none}
