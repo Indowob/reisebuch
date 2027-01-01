@@ -801,12 +801,15 @@ function seiteMehr() {
    Je Gerät ein Eintrag [1, letzter Besuch, {n: Vorname, g: Gerät, d: Besuchstage, s: Adresse für Mitteilungen, v: Fassung der App}], geschrieben von der Familien-App.
    Derselbe Vorname auf mehreren Geräten ist eine Person. */
 let gaesteFehler = false;
-const gastTag = ms => { const f = x => new Date(x).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" }); return f(ms) === f(Date.now()) ? "heute" : f(ms); };
+const gastZeit = ms => {                                                              // „vor 12 Minuten“, sonst Tag und Uhrzeit nach der Uhr zu Hause
+  const z = { timeZone: I.meta.zone_vor }, f = x => new Date(x).toLocaleDateString("de-DE", { ...z, weekday: "short", day: "numeric", month: "numeric" }), m = Math.round((Date.now() - ms) / 60000), u = new Date(ms).toLocaleTimeString("de-DE", { ...z, hour: "2-digit", minute: "2-digit" });
+  return m < 3 ? "gerade eben" : m < 60 ? `vor ${m} Minuten` : `${f(ms) === f(Date.now()) ? "heute" : f(ms) === f(Date.now() - 864e5) ? "gestern" : f(ms)} um ${u} Uhr`;
+};
 const gaesteStand = () => fieberListe(speicher.lies("gaeste"), I.familie ? familienListe("f").map(f => f.id) : []);
 function gaesteInnen() {
   const da = speicher.lies("gaeste"), alle = gaesteStand(), wir = alle.filter(x => x.reist), l = alle.filter(x => !x.reist), n = I.tage.filter(t => t.d <= heimDatum()).length, neu = I.fassung?.slice(-14);
   const alt = x => neu ? [...new Set(Object.values(da || {}).filter(e => e?.[2]?.n?.trim().toLowerCase() === x.k && !(e[2].v >= neu)).map(e => e[2].g))].sort() : [];
-  const zeile = x => { const A = alt(x); const a = abzeichenVon(x.f); return `<li class="fan">${x.platz ? `<b class="platz${x.platz <= 3 ? " p" + x.platz : ""}">${x.platz}</b>` : '<b class="platz">–</b>'}<div><h3>${h(x.n)}${a ? ` <span class="orden">${a[1]} ${h(a[2])}</span>` : ""}</h3>${n ? `<div class="minibalken"><i style="width:${(x.f / I.tage.length * 100).toFixed(1)}%"></i></div><p class="leise klein">${x.d.length} von ${n} ${n === 1 ? "Tag" : "Tagen"} da${x.ring ? " plus Rettungsring" : ""}, ${x.h.size} Daumen, ${x.p} Punkte</p>` : ""}<p class="leise klein">Zuletzt ${h(gastTag(x.z))}, ${h([...x.geraete].sort().join(" und "))}${x.push ? ", Mitteilungen an" : ""}</p>${neu ? `<p class="leise klein">${A.length ? `Neueste Fassung fehlt noch: ${h(A.join(" und "))}` : "Neueste Fassung ✓"}</p>` : ""}</div></li>`; };
+  const zeile = x => { const A = alt(x); const a = abzeichenVon(x.f); return `<li class="fan">${x.platz ? `<b class="platz${x.platz <= 3 ? " p" + x.platz : ""}">${x.platz}</b>` : '<b class="platz">–</b>'}<div><h3>${h(x.n)}${a ? ` <span class="orden">${a[1]} ${h(a[2])}</span>` : ""}</h3>${n ? `<div class="minibalken"><i style="width:${(x.f / I.tage.length * 100).toFixed(1)}%"></i></div><p class="leise klein">${x.d.length} von ${n} ${n === 1 ? "Tag" : "Tagen"} da${x.ring ? " plus Rettungsring" : ""}, ${x.h.size} Daumen, ${x.p} Punkte</p>` : ""}<p class="leise klein">Zuletzt online: <b>${h(gastZeit(x.z))}</b>, ${h([...x.geraete].sort().join(" und "))}${x.push ? ", Mitteilungen an" : ""}</p>${neu ? `<p class="leise klein">${A.length ? `Neueste Fassung fehlt noch: ${h(A.join(" und "))}` : "Neueste Fassung ✓"}</p>` : ""}</div></li>`; };
   return `${l.length ? `<ul class="fans">${l.map(zeile).join("")}</ul>` : `<p>${da ? "Bisher hat noch niemand die App geöffnet." : gaesteFehler ? "" : "Einen Moment …"}</p>`}${wir.length ? `<p class="leise klein" style="margin-top:14px">Eure eigenen Besuche zählen nicht mit.</p>` : ""}${gaesteFehler ? '<p class="leise klein">Gerade keine Verbindung. Neuere Besuche fehlen hier vielleicht.</p>' : ""}`;
 }
 async function gaesteHolen() {
@@ -822,7 +825,7 @@ let gaesteZuletzt = 0;                                                          
 function daumenHolen() { if (!I?.gaeste || document.hidden || !$("#familie") || Date.now() - gaesteZuletzt < 60000) return; gaesteZuletzt = Date.now(); gaesteHolen(); }
 function seiteGaeste() {
   gaesteHolen();
-  return `${kopf("Fankurve", "Wer zu Hause wie oft mitreist.", "", ["Mehr", "#/mehr"])}<main class="breite"><div style="height:18px"></div><div id="gaeste">${ohneFehler(gaesteInnen)}</div><p class="leise klein" style="margin-top:18px">Punkte: bis zu 70 für die Tage in der App, bis zu 30 für Daumen unter euren Fotos. Die Familie sieht auf ihrem Treppchen nur den eigenen Platz, ohne Namen.</p><p class="leise klein">Die neueste Fassung kommt von selbst, sobald jemand die App mit Internet öffnet.</p></main>`;
+  return `${kopf("Fankurve", "Wer zu Hause wie oft mitreist.", "", ["Mehr", "#/mehr"])}<main class="breite"><div style="height:18px"></div><div id="gaeste">${ohneFehler(gaesteInnen)}</div><p class="leise klein" style="margin-top:18px">Punkte: bis zu 70 für die Tage in der App, bis zu 30 für Daumen unter euren Fotos. Die Familie sieht auf ihrem Treppchen nur den eigenen Platz, ohne Namen.</p><p class="leise klein">„Zuletzt online“ ist auf zehn Minuten genau, Uhrzeiten nach deutscher Zeit.</p><p class="leise klein">Die neueste Fassung kommt von selbst, sobald jemand die App mit Internet öffnet.</p></main>`;
 }
 
 /* ---------- Navigation ---------- */
