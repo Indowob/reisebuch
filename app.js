@@ -377,12 +377,12 @@ const thaiMs = (ms = jetzt()) => { const d = datum(ms), im = d > I.tage[0].d && 
 const lageZeile = () => `<p class="lage" id="lage" hidden></p>`;
 setInterval(() => { if (!document.hidden) ohneFehler(karteLeben); }, 20000);
 /* Zeigt beim Öffnen, dass die Karte auf Antippen reagiert: Die Orte hüpfen kurz der Reihe nach, dann sagt das Symbol von selbst seinen Spruch.
-   Hört auf, sobald jemand selbst getippt hat, spätestens nach fünf Mal */
+   Der Spruch hört auf, sobald jemand selbst getippt hat, spätestens nach fünf Mal. Das Hüpfen kommt danach noch einmal bei jedem Öffnen der App, auf allen Geräten gleich */
 let zuletztGewinkt = 0;
 function kartenWink() {
-  const K = $(".landkarte"), w = speicher.lies("wink") || {}; if (!K || document.hidden || Date.now() - zuletztGewinkt < 90000 || (w.n || 0) >= 5 || (w.ort && w.bild)) return;
-  zuletztGewinkt = Date.now(); speicher.setz("wink", { ...w, n: (w.n || 0) + 1 }); if (!w.ort) K.classList.add("winkt");
-  if (!w.bild) setTimeout(() => { if (K.isConnected) ohneFehler(spruchZeigen); }, w.ort ? 1100 : 2000);
+  const K = $(".landkarte"), w = speicher.lies("wink") || {}, kennt = (w.n || 0) >= 5 || !!(w.ort && w.bild); if (!K || document.hidden || Date.now() - zuletztGewinkt < 90000 || (kennt && zuletztGewinkt)) return;
+  zuletztGewinkt = Date.now(); K.classList.add("winkt"); if (kennt) return; speicher.setz("wink", { ...w, n: (w.n || 0) + 1 });
+  if (!w.bild) setTimeout(() => { if (K.isConnected) ohneFehler(spruchZeigen); }, 2000);
 }
 const getippt = wo => speicher.setz("wink", { ...speicher.lies("wink"), [wo]: 1 });
 addEventListener("click", e => { if (e.target.closest?.(".landkarte a")) getippt("ort"); });
@@ -798,14 +798,15 @@ function seiteMehr() {
 }
 
 /* ---------- Wer die App der Familie öffnet ----------
-   Je Gerät ein Eintrag [1, letzter Besuch, {n: Vorname, g: Gerät, d: Besuchstage, s: Adresse für Mitteilungen}], geschrieben von der Familien-App.
+   Je Gerät ein Eintrag [1, letzter Besuch, {n: Vorname, g: Gerät, d: Besuchstage, s: Adresse für Mitteilungen, v: Fassung der App}], geschrieben von der Familien-App.
    Derselbe Vorname auf mehreren Geräten ist eine Person. */
 let gaesteFehler = false;
 const gastTag = ms => { const f = x => new Date(x).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" }); return f(ms) === f(Date.now()) ? "heute" : f(ms); };
 const gaesteStand = () => fieberListe(speicher.lies("gaeste"), I.familie ? familienListe("f").map(f => f.id) : []);
 function gaesteInnen() {
-  const da = speicher.lies("gaeste"), alle = gaesteStand(), wir = alle.filter(x => x.reist), l = alle.filter(x => !x.reist), n = I.tage.filter(t => t.d <= heimDatum()).length;
-  const zeile = x => { const a = abzeichenVon(x.f); return `<li class="fan">${x.platz ? `<b class="platz${x.platz <= 3 ? " p" + x.platz : ""}">${x.platz}</b>` : '<b class="platz">–</b>'}<div><h3>${h(x.n)}${a ? ` <span class="orden">${a[1]} ${h(a[2])}</span>` : ""}</h3>${n ? `<div class="minibalken"><i style="width:${(x.f / I.tage.length * 100).toFixed(1)}%"></i></div><p class="leise klein">${x.d.length} von ${n} ${n === 1 ? "Tag" : "Tagen"} da${x.ring ? " plus Rettungsring" : ""}, ${x.h.size} Daumen, ${x.p} Punkte</p>` : ""}<p class="leise klein">Zuletzt ${h(gastTag(x.z))}, ${h([...x.geraete].sort().join(" und "))}${x.push ? ", Mitteilungen an" : ""}</p></div></li>`; };
+  const da = speicher.lies("gaeste"), alle = gaesteStand(), wir = alle.filter(x => x.reist), l = alle.filter(x => !x.reist), n = I.tage.filter(t => t.d <= heimDatum()).length, neu = I.fassung?.slice(-14);
+  const alt = x => neu ? [...new Set(Object.values(da || {}).filter(e => e?.[2]?.n?.trim().toLowerCase() === x.k && !(e[2].v >= neu)).map(e => e[2].g))].sort() : [];
+  const zeile = x => { const A = alt(x); const a = abzeichenVon(x.f); return `<li class="fan">${x.platz ? `<b class="platz${x.platz <= 3 ? " p" + x.platz : ""}">${x.platz}</b>` : '<b class="platz">–</b>'}<div><h3>${h(x.n)}${a ? ` <span class="orden">${a[1]} ${h(a[2])}</span>` : ""}</h3>${n ? `<div class="minibalken"><i style="width:${(x.f / I.tage.length * 100).toFixed(1)}%"></i></div><p class="leise klein">${x.d.length} von ${n} ${n === 1 ? "Tag" : "Tagen"} da${x.ring ? " plus Rettungsring" : ""}, ${x.h.size} Daumen, ${x.p} Punkte</p>` : ""}<p class="leise klein">Zuletzt ${h(gastTag(x.z))}, ${h([...x.geraete].sort().join(" und "))}${x.push ? ", Mitteilungen an" : ""}</p>${neu ? `<p class="leise klein">${A.length ? `Neueste Fassung fehlt noch: ${h(A.join(" und "))}` : "Neueste Fassung ✓"}</p>` : ""}</div></li>`; };
   return `${l.length ? `<ul class="fans">${l.map(zeile).join("")}</ul>` : `<p>${da ? "Bisher hat noch niemand die App geöffnet." : gaesteFehler ? "" : "Einen Moment …"}</p>`}${wir.length ? `<p class="leise klein" style="margin-top:14px">Eure eigenen Besuche zählen nicht mit.</p>` : ""}${gaesteFehler ? '<p class="leise klein">Gerade keine Verbindung. Neuere Besuche fehlen hier vielleicht.</p>' : ""}`;
 }
 async function gaesteHolen() {
@@ -821,7 +822,7 @@ let gaesteZuletzt = 0;                                                          
 function daumenHolen() { if (!I?.gaeste || document.hidden || !$("#familie") || Date.now() - gaesteZuletzt < 60000) return; gaesteZuletzt = Date.now(); gaesteHolen(); }
 function seiteGaeste() {
   gaesteHolen();
-  return `${kopf("Fankurve", "Wer zu Hause wie oft mitreist.", "", ["Mehr", "#/mehr"])}<main class="breite"><div style="height:18px"></div><div id="gaeste">${ohneFehler(gaesteInnen)}</div><p class="leise klein" style="margin-top:18px">Punkte: bis zu 70 für die Tage in der App, bis zu 30 für Daumen unter euren Fotos. Die Familie sieht auf ihrem Treppchen nur den eigenen Platz, ohne Namen.</p></main>`;
+  return `${kopf("Fankurve", "Wer zu Hause wie oft mitreist.", "", ["Mehr", "#/mehr"])}<main class="breite"><div style="height:18px"></div><div id="gaeste">${ohneFehler(gaesteInnen)}</div><p class="leise klein" style="margin-top:18px">Punkte: bis zu 70 für die Tage in der App, bis zu 30 für Daumen unter euren Fotos. Die Familie sieht auf ihrem Treppchen nur den eigenen Platz, ohne Namen.</p><p class="leise klein">Die neueste Fassung kommt von selbst, sobald jemand die App mit Internet öffnet.</p></main>`;
 }
 
 /* ---------- Navigation ---------- */
@@ -1031,15 +1032,32 @@ function schloss(D) {
 /* Halb ausgefüllte Formulare und offene Fenster gehen nicht durch neues Laden oder Zeichnen verloren */
 let nimmtAuf = 0;                                                                   // Fotos, die gerade vorbereitet werden. Steht hier, weil auch die Familien-App halbfertig() benutzt
 const halbfertig = () => !!($("form.buch input[name=b]")?.value || $("form.eintrag input[name=t]")?.value || $(".auswahl :is(img, video)") || nimmtAuf || $("form.aendern") || $("dialog[open]"));
-/* Eine Fassung liegt immer vollständig im Speicher. Gibt es online eine neue, wird sie geladen und die Seite einmal neu geöffnet. */
+/* Eine Fassung liegt immer vollständig im Speicher. Gibt es online eine neue, wird sie geladen und die Seite neu geöffnet. Nachgesehen wird beim Öffnen, beim Zurückholen
+   aus dem Hintergrund, sobald wieder Netz da ist und sonst alle fünf Minuten. Klappt es nicht, gleich noch einmal. Ist gerade ein Foto groß offen oder ein Text halb fertig, wartet das Neuladen so lange. */
+let neuWartet = false;
+function neuLaden() {
+  const f = document.activeElement; if (!neuWartet || document.hidden || (f?.matches("input:not([type=checkbox]), textarea") && f.value) || halbfertig() || Math.abs(Date.now() - (speicher.lies("neu") || 0)) < 30000) return;
+  speicher.setz("neu", Date.now()); neuWartet = false; location.reload();
+}
 function neueFassung() {
   navigator.storage?.persist?.().catch(() => { });                                    // Anmeldung und Fotos nicht von selbst aufräumen lassen
   const sw = navigator.serviceWorker; if (!sw) return;
-  let vorher = !!sw.controller, zuletzt = Date.now();
-  sw.addEventListener("controllerchange", () => { const f = document.activeElement; if (vorher && !(f?.matches("input:not([type=checkbox])") && f.value) && !halbfertig()) location.reload(); vorher = true; });
-  sw.register("sw.js", { updateViaCache: "none" }).then(r => document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && Date.now() - zuletzt > 600000) { zuletzt = Date.now(); r.update().catch(() => { }); }
-  })).catch(() => { });
+  let vorher = !!sw.controller, naechste = 0, gut = 0, laeuft = 0;
+  sw.addEventListener("controllerchange", () => { neuWartet = vorher; vorher = true; neuLaden(); });
+  const pruefen = async () => {
+    if (document.hidden) return; neuLaden(); if (Date.now() - laeuft < 25000) return; laeuft = Date.now();          // hängt eine Anfrage, geht es nach 25 Sekunden trotzdem weiter
+    try {
+      if (I?.fassung) {                                                               // Der Wechsel kann im Hintergrund passiert sein, ohne dass diese Seite davon erfuhr: Dann fehlt ihr eigenes Lager
+        const da = (await caches.keys()).filter(k => k.startsWith(I.fassung.slice(0, -14)) && /^\d{14}$/.test(k.slice(-14))); if (da.length && !da.includes(I.fassung)) { neuWartet = true; neuLaden(); }
+      }
+      if (Date.now() >= naechste && navigator.onLine !== false) {
+        naechste = Date.now() + 10000; const r = await sw.register("sw.js", { updateViaCache: "none" }); await r.update(); gut = Date.now(); naechste = gut + (r.installing || r.waiting ? 30000 : 300000);
+      }
+    } catch { /* kein Netz: in zehn Sekunden noch einmal */ }
+    laeuft = 0;
+  };
+  const gleich = () => { if (document.hidden) return; if (Date.now() - gut > 30000) naechste = 0; pruefen(); };
+  pruefen(); setInterval(pruefen, 5000); document.addEventListener("visibilitychange", gleich); addEventListener("pageshow", gleich); addEventListener("online", gleich);
 }
 function los(inhalt) { I = inhalt; history.scrollRestoration = "manual"; document.title = inhalt.meta.titel + " " + inhalt.meta.jahr; addEventListener("hashchange", zeigen); zeigen(); if (I.familie) schlangeLesen().then(familieZeigen); abgleichStarten(); }
 (async () => {
