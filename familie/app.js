@@ -178,12 +178,12 @@ const thaiMs = (ms = jetzt()) => { const d = datum(ms), im = d > I.tage[0].d && 
 const lageZeile = () => `<p class="lage" id="lage" hidden></p>`;
 setInterval(() => { if (!document.hidden) ohneFehler(karteLeben); }, 20000);
 /* Zeigt beim Öffnen, dass die Karte auf Antippen reagiert: Die Orte hüpfen kurz der Reihe nach, dann sagt das Symbol von selbst seinen Spruch.
-   Hört auf, sobald jemand selbst getippt hat, spätestens nach fünf Mal */
+   Der Spruch hört auf, sobald jemand selbst getippt hat, spätestens nach fünf Mal. Das Hüpfen kommt danach noch einmal bei jedem Öffnen der App, auf allen Geräten gleich */
 let zuletztGewinkt = 0;
 function kartenWink() {
-  const K = $(".landkarte"), w = speicher.lies("wink") || {}; if (!K || document.hidden || Date.now() - zuletztGewinkt < 90000 || (w.n || 0) >= 5 || (w.ort && w.bild)) return;
-  zuletztGewinkt = Date.now(); speicher.setz("wink", { ...w, n: (w.n || 0) + 1 }); if (!w.ort) K.classList.add("winkt");
-  if (!w.bild) setTimeout(() => { if (K.isConnected) ohneFehler(spruchZeigen); }, w.ort ? 1100 : 2000);
+  const K = $(".landkarte"), w = speicher.lies("wink") || {}, kennt = (w.n || 0) >= 5 || !!(w.ort && w.bild); if (!K || document.hidden || Date.now() - zuletztGewinkt < 90000 || (kennt && zuletztGewinkt)) return;
+  zuletztGewinkt = Date.now(); K.classList.add("winkt"); if (kennt) return; speicher.setz("wink", { ...w, n: (w.n || 0) + 1 });
+  if (!w.bild) setTimeout(() => { if (K.isConnected) ohneFehler(spruchZeigen); }, 2000);
 }
 const getippt = wo => speicher.setz("wink", { ...speicher.lies("wink"), [wo]: 1 });
 addEventListener("click", e => { if (e.target.closest?.(".landkarte a")) getippt("ort"); });
@@ -235,15 +235,32 @@ function schloss(D) {
 /* Halb ausgefüllte Formulare und offene Fenster gehen nicht durch neues Laden oder Zeichnen verloren */
 let nimmtAuf = 0;                                                                   // Fotos, die gerade vorbereitet werden. Steht hier, weil auch die Familien-App halbfertig() benutzt
 const halbfertig = () => !!($("form.buch input[name=b]")?.value || $("form.eintrag input[name=t]")?.value || $(".auswahl :is(img, video)") || nimmtAuf || $("form.aendern") || $("dialog[open]"));
-/* Eine Fassung liegt immer vollständig im Speicher. Gibt es online eine neue, wird sie geladen und die Seite einmal neu geöffnet. */
+/* Eine Fassung liegt immer vollständig im Speicher. Gibt es online eine neue, wird sie geladen und die Seite neu geöffnet. Nachgesehen wird beim Öffnen, beim Zurückholen
+   aus dem Hintergrund, sobald wieder Netz da ist und sonst alle fünf Minuten. Klappt es nicht, gleich noch einmal. Ist gerade ein Foto groß offen oder ein Text halb fertig, wartet das Neuladen so lange. */
+let neuWartet = false;
+function neuLaden() {
+  const f = document.activeElement; if (!neuWartet || document.hidden || (f?.matches("input:not([type=checkbox]), textarea") && f.value) || halbfertig() || Math.abs(Date.now() - (speicher.lies("neu") || 0)) < 30000) return;
+  speicher.setz("neu", Date.now()); neuWartet = false; location.reload();
+}
 function neueFassung() {
   navigator.storage?.persist?.().catch(() => { });                                    // Anmeldung und Fotos nicht von selbst aufräumen lassen
   const sw = navigator.serviceWorker; if (!sw) return;
-  let vorher = !!sw.controller, zuletzt = Date.now();
-  sw.addEventListener("controllerchange", () => { const f = document.activeElement; if (vorher && !(f?.matches("input:not([type=checkbox])") && f.value) && !halbfertig()) location.reload(); vorher = true; });
-  sw.register("sw.js", { updateViaCache: "none" }).then(r => document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && Date.now() - zuletzt > 600000) { zuletzt = Date.now(); r.update().catch(() => { }); }
-  })).catch(() => { });
+  let vorher = !!sw.controller, naechste = 0, gut = 0, laeuft = 0;
+  sw.addEventListener("controllerchange", () => { neuWartet = vorher; vorher = true; neuLaden(); });
+  const pruefen = async () => {
+    if (document.hidden) return; neuLaden(); if (Date.now() - laeuft < 25000) return; laeuft = Date.now();          // hängt eine Anfrage, geht es nach 25 Sekunden trotzdem weiter
+    try {
+      if (I?.fassung) {                                                               // Der Wechsel kann im Hintergrund passiert sein, ohne dass diese Seite davon erfuhr: Dann fehlt ihr eigenes Lager
+        const da = (await caches.keys()).filter(k => k.startsWith(I.fassung.slice(0, -14)) && /^\d{14}$/.test(k.slice(-14))); if (da.length && !da.includes(I.fassung)) { neuWartet = true; neuLaden(); }
+      }
+      if (Date.now() >= naechste && navigator.onLine !== false) {
+        naechste = Date.now() + 10000; const r = await sw.register("sw.js", { updateViaCache: "none" }); await r.update(); gut = Date.now(); naechste = gut + (r.installing || r.waiting ? 30000 : 300000);
+      }
+    } catch { /* kein Netz: in zehn Sekunden noch einmal */ }
+    laeuft = 0;
+  };
+  const gleich = () => { if (document.hidden) return; if (Date.now() - gut > 30000) naechste = 0; pruefen(); };
+  pruefen(); setInterval(pruefen, 5000); document.addEventListener("visibilitychange", gleich); addEventListener("pageshow", gleich); addEventListener("online", gleich);
 }
 
 async function starten() {
@@ -291,7 +308,7 @@ async function tagebuchHolen() {
 }
 
 /* ---------- Wer mitliest: einmal nach dem Vornamen fragen, höchstens einmal am Tag melden ----------
-   Der Zugang dafür reicht nur bis zu dieser einen Liste. Ein Eintrag je Gerät: [1, letzter Besuch, {n: Vorname, g: Gerät, d: Besuchstage, s: Zustelladresse für Mitteilungen, h: Fotos mit Daumen hoch}] */
+   Der Zugang dafür reicht nur bis zu dieser einen Liste. Ein Eintrag je Gerät: [1, letzter Besuch, {n: Vorname, g: Gerät, d: Besuchstage, s: Zustelladresse für Mitteilungen, h: Fotos mit Daumen hoch, v: Fassung der App}] */
 const zu64 = u => { let s = ""; u.forEach(x => { s += String.fromCharCode(x); }); return btoa(s); };
 async function einpacken(A, o) {
   const iv = crypto.getRandomValues(new Uint8Array(12)), k = await crypto.subtle.importKey("raw", b64(A.geheim), "AES-GCM", false, ["encrypt"]);
@@ -327,16 +344,16 @@ function fieberStand() {
 async function gastMelden() {
   const A = I.gaeste, heute = heimDatum(); if (!A || !gast || meldet) return;
   if (!gast.d?.includes(heute)) { gast.d = [...(gast.d || []), heute]; speicher.setz("gast", gast); }                // auch auf dem Gerät: ein Besuch ohne Netz wird beim nächsten Mal nachgetragen
-  if (gast.m === heute) return rundeHolen(); meldet = true;
+  const v = I.fassung?.slice(-14); if (gast.m === heute && gast.v === v) return rundeHolen(); meldet = true;
   const kopf = { Accept: "application/vnd.github+json", Authorization: "Bearer " + A.marke };
   try {
-    for (let v = 0; v < 5; v++) {
+    for (let mal = 0; mal < 5; mal++) {
       const r = await holen(A.ort, kopf); let alle = {}, sha;
       if (r.ok) { const j = await r.json(); sha = j.sha; alle = await auspacken(A, atob(j.content.replace(/\s/g, ""))); } else if (r.status !== 404) break;
-      const stand = JSON.stringify([gast.s, gast.h]), da = alle[gast.i]?.[2]; alle[gast.i] = [1, Date.now(), { n: gast.n, g: geraet(), d: [...new Set([...(da?.d || []), ...(gast.d || []), heute])].sort(), ...(gast.s ? { s: gast.s } : {}), ...(gast.h?.length ? { h: gast.h } : {}) }];
+      const stand = JSON.stringify([gast.s, gast.h]), da = alle[gast.i]?.[2]; alle[gast.i] = [1, Date.now(), { n: gast.n, g: geraet(), d: [...new Set([...(da?.d || []), ...(gast.d || []), heute])].sort(), ...(gast.s ? { s: gast.s } : {}), ...(gast.h?.length ? { h: gast.h } : {}), ...(v ? { v } : {}) }];
       const w = await holen(A.ort, kopf, { method: "PUT", body: JSON.stringify({ message: "Besuch", content: await einpacken(A, alle), ...(sha ? { sha } : {}) }) });
       if (w.ok && JSON.stringify([gast.s, gast.h]) !== stand) continue;                   // inzwischen Mitteilungen umgestellt oder Daumen gehoben: noch einmal
-      if (w.ok) { gast.m = heute; speicher.setz("gast", gast); ohneFehler(() => rundeMerken(alle)); break; }
+      if (w.ok) { gast.m = heute; gast.v = v; speicher.setz("gast", gast); ohneFehler(() => rundeMerken(alle)); break; }
       if (w.status !== 409 && w.status !== 422) break;
       await new Promise(ok => setTimeout(ok, 300 + Math.random() * 900));                // ein anderes Gerät war schneller: neu holen
     }
