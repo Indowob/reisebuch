@@ -59,11 +59,11 @@ const BUEHNE = (() => {
   const blatt = (x, y, w, g, f, r) => `<g transform="translate(${x} ${y}) rotate(${w}) scale(${g})"><path d="M0 0C-30-26-30-76 0-112 30-76 30-26 0 0z" fill="${f}"/><path d="M0 0V-104M0-22l-17-13M0-22l17-13M0-44l-20-15M0-44l20-15M0-66l-16-13M0-66l16-13" stroke="${r}" stroke-width="1.600" fill="none" stroke-linecap="round"/></g>`;
   const beide = t => `<g>${t}</g><g class="rechts" transform="translate(360 0) scale(-1 1)">${t}</g>`;
   const flamme = (k, f, d) => `<g class="lodert ${k}"><path d="${d}" fill="${f}"/></g>`;
-  const fackel = `<g transform="translate(-5 -46) scale(.85)"><circle class="schein" cx="40" cy="276" r="62" fill="url(#fackel-schein)"/><path d="M33 540l3-232h8l3 232z" fill="#6b4526"/>${[[34, 0], [45, 1], [39, 2]].map(([x, n]) => `<circle class="glut g${n}" cx="${x}" cy="270" r="1.900" fill="#ffc65a"/>`).join("")}${flamme("l1", "#ff6a14", "M40 240c5 15 19 24 16 42-1 13-8 20-16 20s-16-7-16-19c0-10 7-14 8-25 4 3 6 7 5 12 4-8 6-18 3-30z") + flamme("l2", "#ffa12b", "M41 256c2 11 12 16 10 29-1 11-5 17-11 17s-12-6-12-15c0-8 6-11 7-19 3 3 4 5 4 9 2-6 3-13 2-21z") + flamme("l3", "#ffe38a", "M40 275c1 7 7 10 6 18 0 6-3 9-6 9s-7-3-7-8 4-7 4-11c2 1 2 3 2 5 1-4 1-8 1-13z")}<path d="M29 300h22l-4 16H33z" fill="#8d5f36"/><path d="M31 305h18M33 311h14" stroke="#c99a5b" stroke-width="2"/></g>`;
+  const fackel = `<g transform="translate(-5 -46) scale(.85)"><circle class="schein" cx="40" cy="276" r="62" fill="url(#fackel-schein)"/><path d="M33 540l3-232h8l3 232z" fill="#6b4526"/>${[[34, 0], [45, 1], [39, 2]].map(([x, n]) => `<circle class="sprueh g${n}" cx="${x}" cy="270" r="1.900" fill="#ffc65a"/>`).join("")}${flamme("l1", "#ff6a14", "M40 240c5 15 19 24 16 42-1 13-8 20-16 20s-16-7-16-19c0-10 7-14 8-25 4 3 6 7 5 12 4-8 6-18 3-30z") + flamme("l2", "#ffa12b", "M41 256c2 11 12 16 10 29-1 11-5 17-11 17s-12-6-12-15c0-8 6-11 7-19 3 3 4 5 4 9 2-6 3-13 2-21z") + flamme("l3", "#ffe38a", "M40 275c1 7 7 10 6 18 0 6-3 9-6 9s-7-3-7-8 4-7 4-11c2 1 2 3 2 5 1-4 1-8 1-13z")}<path d="M29 300h22l-4 16H33z" fill="#8d5f36"/><path d="M31 305h18M33 311h14" stroke="#c99a5b" stroke-width="2"/></g>`;
   return { hinten: `<svg class="kulisse" viewBox="0 0 360 400" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><path d="M0 250q30-44 66-22 20-44 62-18 30-34 66-4 40-30 66 4 34-22 52 16 30-20 48 12v162H0z" fill="#0c3a30" opacity=".75"/><path d="M0 300q44-36 84-10 36-30 82-6 50-28 92 4 52-24 102 10v102H0z" fill="#0a2e25"/></svg>`,
     vorn: `<svg class="kulisse vorn" viewBox="0 0 360 400" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><radialGradient id="fackel-schein"><stop offset="0" stop-color="#ffb13b" stop-opacity=".65"/><stop offset="1" stop-color="#ffb13b" stop-opacity="0"/></radialGradient></defs>${beide(fackel + blatt(6, 412, -24, .95, "#14573a", "#2f8a58") + blatt(30, 416, 14, .62, "#2b8a55", "#5cc283") + blatt(-4, 408, 30, .8, "#1d6b46", "#43a56c"))}</svg><svg class="kulisse oben" viewBox="0 0 360 170" preserveAspectRatio="xMidYMin meet" aria-hidden="true">${beide([wedel(-20, 62, 12, .72, "#14573a"), wedel(-18, 22, 30, .86, "#1d6b46"), wedel(-6, -16, 58, .72, "#2b8a55")].map((w, n) => `<g class="wiegt w${n}">${w}</g>`).join(""))}</svg>` };
 })();
-const KRONE = '<svg class="krone" viewBox="0 0 80 60" aria-hidden="true"><defs><linearGradient id="krone-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0a8"/><stop offset=".5" stop-color="#ffc93a"/><stop offset="1" stop-color="#d98a12"/></linearGradient><linearGradient id="krone-schiller"><stop offset="0" stop-color="#ff5fa8" stop-opacity="0"/><stop offset=".2" stop-color="#ff5fa8"/><stop offset=".4" stop-color="#ffe45c"/><stop offset=".6" stop-color="#4fe0c8"/><stop offset=".8" stop-color="#7a7bff"/><stop offset="1" stop-color="#7a7bff" stop-opacity="0"/></linearGradient><linearGradient id="krone-blitz"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><clipPath id="krone-form"><path d="M9 50L3 17l17 13L40 4l20 26 17-13-6 33zM8 47h64v9H8z"/></clipPath></defs><path d="M9 50L3 17l17 13L40 4l20 26 17-13-6 33z" fill="url(#krone-gold)" stroke="#a8660a" stroke-width="2" stroke-linejoin="round"/><path d="M8 47h64v9H8z" fill="url(#krone-gold)" stroke="#a8660a" stroke-width="2" stroke-linejoin="round"/><g clip-path="url(#krone-form)"><rect class="schiller" x="-90" y="0" width="120" height="60" fill="url(#krone-schiller)"/><rect class="blitz" x="-34" y="-10" width="26" height="80" fill="url(#krone-blitz)"/></g><circle cx="40" cy="5" r="4.500" fill="#ff4f5e"/><circle cx="4" cy="17" r="3.800" fill="#35c7b5"/><circle cx="76" cy="17" r="3.800" fill="#35c7b5"/><path d="M40 27l7 9-7 9-7-9z" fill="#ff4f5e"/><circle cx="22" cy="39" r="3.500" fill="#35c7b5"/><circle cx="58" cy="39" r="3.500" fill="#35c7b5"/>' + [[40, 4, 9], [76, 16, 7], [5, 17, 6], [44, 33, 6]].map(([x, y, r], n) => `<g transform="translate(${x} ${y})"><path class="stern t${n}" d="M0-${r}Q${r * .14} ${-r * .14} ${r} 0 ${r * .14} ${r * .14} 0 ${r} ${-r * .14} ${r * .14}-${r} 0 ${-r * .14} ${-r * .14} 0-${r}z" fill="#fff"/></g>`).join("") + '</svg>';
+const KRONE = '<svg class="krone" viewBox="0 0 80 60" aria-hidden="true"><defs><linearGradient id="krone-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0a8"/><stop offset=".5" stop-color="#ffc93a"/><stop offset="1" stop-color="#d98a12"/></linearGradient><linearGradient id="krone-schiller"><stop offset="0" stop-color="#ff5fa8" stop-opacity="0"/><stop offset=".2" stop-color="#ff5fa8"/><stop offset=".4" stop-color="#ffe45c"/><stop offset=".6" stop-color="#4fe0c8"/><stop offset=".8" stop-color="#7a7bff"/><stop offset="1" stop-color="#7a7bff" stop-opacity="0"/></linearGradient><linearGradient id="krone-blitz"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><clipPath id="krone-form"><path d="M9 50L3 17l17 13L40 4l20 26 17-13-6 33zM8 47h64v9H8z"/></clipPath></defs><path d="M9 50L3 17l17 13L40 4l20 26 17-13-6 33z" fill="url(#krone-gold)" stroke="#a8660a" stroke-width="2" stroke-linejoin="round"/><path d="M8 47h64v9H8z" fill="url(#krone-gold)" stroke="#a8660a" stroke-width="2" stroke-linejoin="round"/><g clip-path="url(#krone-form)"><rect class="schiller" x="-90" y="0" width="120" height="60" fill="url(#krone-schiller)"/><rect class="blitz" x="-34" y="-10" width="26" height="80" fill="url(#krone-blitz)"/></g><circle cx="40" cy="5" r="4.500" fill="#ff4f5e"/><circle cx="4" cy="17" r="3.800" fill="#35c7b5"/><circle cx="76" cy="17" r="3.800" fill="#35c7b5"/><path d="M40 27l7 9-7 9-7-9z" fill="#ff4f5e"/><circle cx="22" cy="39" r="3.500" fill="#35c7b5"/><circle cx="58" cy="39" r="3.500" fill="#35c7b5"/>' + [[40, 4, 9], [76, 16, 7], [5, 17, 6], [44, 33, 6]].map(([x, y, r], n) => `<g transform="translate(${x} ${y})"><path class="glitzer t${n}" d="M0-${r}Q${r * .14} ${-r * .14} ${r} 0 ${r * .14} ${r * .14} 0 ${r} ${-r * .14} ${r * .14}-${r} 0 ${-r * .14} ${-r * .14} 0-${r}z" fill="#fff"/></g>`).join("") + '</svg>';
 const LORBEER = `<svg class="lorbeer" viewBox="0 0 150 130" aria-hidden="true">${[0, 1].map(s => `<g${s ? ' transform="translate(150 0) scale(-1 1)"' : ""}>${[[62, 120, -78], [43, 113, -55], [27, 100, -36], [16, 83, -18], [11, 64, 0], [13, 45, 16], [21, 28, 32]].map(([x, y, w]) => `<g transform="translate(${x} ${y}) rotate(${w})"><path d="M0 0C-9-6-10-15-5-22 1-16 3-8 0 0z" fill="#ffd257"/><path d="M0 0C7-4 12-11 11-19 4-16 0-9 0 0z" fill="#e3a124"/></g>`).join("")}</g>`).join("")}</svg>`;
 /* Das Treppchen, in beiden Apps gleich. auf: höchstens drei Leute, der Erste zuerst; mein: eigene Stufe oder -1 */
 function treppchen(auf, mein, ansage) {
@@ -134,7 +134,7 @@ document.addEventListener("touchstart", () => { }, { passive: true });          
    Wer weniger als halb so viele Tage da war wie der Fleißigste, kommt höchstens auf Platz 2. Mehrere Geräte mit demselben Vornamen sind eine Person. */
 const heimDatum = () => new URLSearchParams(location.search).get("zeit")?.slice(0, 10) || new Intl.DateTimeFormat("sv-SE", { timeZone: I.meta.zone_vor }).format(new Date());
 const reistMit = n => I.fieber.reisende.includes(n.trim().toLowerCase().split(/\s+/)[0]);
-function fieberListe(alle, fotos, heute = heimDatum()) {
+function fieberListe(alle, fotos, heute = heimDatum(), dabei = "") {          // dabei: zählt mit, obwohl er mitreist, nur für die eigene Ansicht
   const erster = I.tage[0].d, letzter = I.tage.at(-1).d, bisher = I.tage.filter(t => t.d <= heute).map(t => t.d), da = new Set(fotos), leute = {};
   for (const e of Object.values(alle || {})) {
     const g = e?.[2]; if (typeof g?.n !== "string" || !Array.isArray(g.d)) continue; const k = g.n.trim().toLowerCase(), x = leute[k] ||= { k, n: g.n, z: 0, tage: new Set(), h: new Set(), geraete: new Set(), push: false };
@@ -142,7 +142,7 @@ function fieberListe(alle, fotos, heute = heimDatum()) {
   }
   const l = Object.values(leute).map(x => {
     const d = bisher.filter(t => x.tage.has(t)), fehlt = bisher.filter(t => t < heute && !x.tage.has(t)).length, ring = d.length > 0 && fehlt > 0, f = d.length + (ring ? 1 : 0);
-    return { ...x, d, ring, f, p: bisher.length && f ? Math.round(70 * f / bisher.length + (fotos.length ? 30 * x.h.size / fotos.length : 0)) + x.h.size : 0, reist: reistMit(x.k), platz: 0 };
+    return { ...x, d, ring, f, p: bisher.length && f ? Math.round(70 * f / bisher.length + (fotos.length ? 30 * x.h.size / fotos.length : 0)) + x.h.size : 0, reist: x.k !== dabei && reistMit(x.k), platz: 0 };
   });
   const wer = l.filter(x => !x.reist && x.p > 0).sort((a, b) => b.p - a.p || b.f - a.f), meist = Math.max(0, ...wer.map(x => x.f)), i = wer.findIndex(x => x.f * 2 >= meist);
   if (i > 0) wer.unshift(...wer.splice(i, 1)); wer.forEach((x, n) => { x.platz = n && x.p === wer[n - 1].p && x.f === wer[n - 1].f ? wer[n - 1].platz : n + 1; });
@@ -406,8 +406,8 @@ function tierWaehlen(alle) {
 /* Stand der Runde fürs Treppchen: ohne Namen gemerkt, nur mit Tier, der eigene Eintrag ist gekennzeichnet */
 let rundeZuletzt = 0;
 function rundeMerken(alle) {
-  rundeZuletzt = Date.now(); const ich = gast.n.trim().toLowerCase(), neu = Object.entries(alle).map(([i, e]) => { const g = e?.[2] || {}; return [g.n?.trim().toLowerCase() === ich ? "ich" : reistMit(g.n || "") ? "reist" : g.n?.trim().toLowerCase(), g.d, g.h || [], g.a]; });
-  const nr = {}; const stumm = neu.map(([n, d, l, a]) => [n === "ich" || n === "reist" ? n : nr[n] ||= "p" + (Object.keys(nr).length + 1), d, l, a]);
+  rundeZuletzt = Date.now(); const ich = gast.n.trim().toLowerCase(), neu = Object.entries(alle).map(([i, e]) => { const g = e?.[2] || {}; return [g.n?.trim().toLowerCase() === ich ? "ich" : reistMit(g.n || "") ? "reist" : g.n?.trim().toLowerCase(), g.d, g.h || [], g.a]; }).filter(([n]) => n !== "reist");
+  const nr = {}; const stumm = neu.map(([n, d, l, a]) => [n === "ich" ? n : nr[n] ||= "p" + (Object.keys(nr).length + 1), d, l, a]);
   if (JSON.stringify(stumm) !== JSON.stringify(speicher.lies("runde"))) { speicher.setz("runde", stumm); if (I && !$("dialog[open]") && $(".fieber, .podest")) neuZeichnen(); }
 }
 async function rundeHolen() {
@@ -417,8 +417,8 @@ async function rundeHolen() {
 /* Eigener Stand, Rest nur als Plätze. Der heutige Besuch zählt sofort, auch ohne Netz */
 function fieberStand() {
   if (!gast || !I.fieber) return null; const heute = heimDatum(), ich = gast.n.trim().toLowerCase(), reist = reistMit(ich), alle = {};
-  (speicher.lies("runde") || []).forEach(([n, d, l, a], i) => { alle[i] = [1, 0, { n: n === "ich" ? ich : n === "reist" ? I.fieber.reisende[0] : n, d, h: l, a }]; }); alle.selbst = [1, 0, { n: ich, d: [...(gast.d || []), heute], h: gast.h || [], a: gast.a }];
-  const l = fieberListe(alle, T.fotos.map(f => f.i), heute), x = l.find(x => x.k === ich), bisher = I.tage.filter(t => t.d <= heute).length, vorher = x.d.filter(d => d < heute).at(-1);
+  (speicher.lies("runde") || []).forEach(([n, d, l, a], i) => { if (n !== "reist") alle[i] = [1, 0, { n: n === "ich" ? ich : n, d, h: l, a }]; }); alle.selbst = [1, 0, { n: ich, d: [...(gast.d || []), heute], h: gast.h || [], a: gast.a }];
+  const l = fieberListe(alle, T.fotos.map(f => f.i), heute, ich), x = l.find(x => x.k === ich), bisher = I.tage.filter(t => t.d <= heute).length, vorher = x.d.filter(d => d < heute).at(-1);
   return { ...x, reist, bisher, luecke: vorher && x.d.includes(heute) ? Math.round((zeitMs(heute) - zeitMs(vorher)) / TAGMS) - 1 : 0, runde: l.filter(y => y.platz).sort((a, b) => a.platz - b.platz || (b.k === ich) - (a.k === ich)) };      // bei Gleichstand steht man selbst vorn
 }
 async function gastMelden() {
@@ -557,10 +557,16 @@ const kopf = (titel, text = "", zurueck = null, ueber = "", vorn = "") => `<head
 const begruessung = () => { if (!gast) return ""; const s = new Date().getHours(), t = TIERE[gast.a]; return `<div class="gruss">${tierBild(gast.a)}<p><b>${s >= 5 && s < 11 ? "Guten Morgen" : s >= 11 && s < 18 ? "Guten Tag" : "Guten Abend"}, ${h(gast.n)}!</b>${t ? `<small>Dein Reisetier: ${t[0]}. ${t[1]}</small>` : ""}</p></div>`; };
 const leiste = (d, heute) => `<nav class="tage" aria-label="Tage">${I.tage.map(t => { const x = new Date(zeitMs(t.d)); return `<a href="#/heute/${t.d}" style="${farbe(t.ort)}"${t.d === d ? ' aria-current="date"' : ""}${t.d === heute ? ' class="heute"' : ""}>${TAG[x.getUTCDay()]}<b>${x.getUTCDate()}</b></a>`; }).join("")}</nav>`;
 const nachrichten = d => punkte(d).filter(p => p.eigen && !p.z).map(p => `<div class="notiz"><p>${h(p.t)}</p>${fotoRaster(fotosZu(p))}</div>`).join("");
+const imPlan = d => punkte(d).filter(p => !p.eigen || p.z);
+function laeuftGerade(d) {
+  const n = jetzt(); let a = -1; if (d !== datum(n)) return a;
+  imPlan(d).forEach((p, i) => { const z = p.z.replace(/^ca\. |^bis /, ""), t = /^\d\d:\d\d$/.test(z) ? zeitMs(d + " " + z) : Infinity; if (t <= n && !(p.eigen && n - t > 90 * MIN)) a = i; });
+  return a;
+}
 function programm(tag) {
-  const l = punkte(tag.d).filter(p => !p.eigen || p.z);
+  const l = imPlan(tag.d), aktiv = laeuftGerade(tag.d);
   if (!l.length) return `<p class="leise">Der Plan für diesen Tag ändert sich gerade. Sobald es etwas Neues gibt, steht es hier.</p>`;
-  return `<ol class="ablauf">${l.map(p => { const fest = /^\d\d:\d\d$/.test(p.z); return `<li${p.eigen ? ' class="eigen"' : ""}><time>${h(p.z)}${fest ? `<small>${p.de ? "deutsche Zeit" : `bei euch ${beiEuch(p.z)}`}</small>` : ""}</time><div>${p.eigen ? '<small class="marke ja">von uns ergänzt</small>' : ""}<h3>${h(p.t)}</h3>${p.x ? `<p>${h(p.x)}</p>` : ""}${p.k || p.l ? `<div class="fuss">${kLink(p.k)}${p.l ? verweis(p.l[0], p.l[1]) : ""}</div>` : ""}${fotoRaster(fotosZu(p))}</div></li>`; }).join("")}</ol>`;
+  return `<ol class="ablauf" data-tag="${tag.d}">${l.map((p, i) => { const fest = /^\d\d:\d\d$/.test(p.z); return `<li class="${p.eigen ? "eigen" : ""}${i === aktiv ? " jetzt" : ""}"${i === aktiv ? ' aria-current="time"' : ""}><time>${h(p.z)}${fest ? `<small>${p.de ? "deutsche Zeit" : `bei euch ${beiEuch(p.z)}`}</small>` : ""}</time><div>${p.eigen ? '<small class="marke ja">von uns ergänzt</small>' : ""}<h3>${h(p.t)}</h3>${p.x ? `<p>${h(p.x)}</p>` : ""}${p.k || p.l ? `<div class="fuss">${kLink(p.k)}${p.l ? verweis(p.l[0], p.l[1]) : ""}</div>` : ""}${fotoRaster(fotosZu(p))}</div></li>`; }).join("")}</ol>`;
 }
 function seiteTag(arg) {
   const heute = datum(jetzt()), erster = I.tage[0].d, letzter = I.tage.at(-1).d, vorher = heute < erster, nachher = heute > letzter;
@@ -570,6 +576,13 @@ function seiteTag(arg) {
     ${tag.d === heute ? ohneFehler(lageKarte) + ohneFehler(fieberKarte) + pushFrage() : ""}${nachrichten(tag.d)}${tag.d === heute ? ohneFehler(neueFotos) : ""}<div class="spalten"><div><h2>${tag.d === heute ? "Heute" : tag.d < heute ? "Das war geplant" : "Geplant"}</h2>${programm(tag)}</div>
     <div>${fotos.length ? `<h2>${arten(fotos)} vom Tag</h2>${fotoRaster(fotos)}` : ""}
     ${ort ? `<h2>Hier schlafen wir</h2><div class="karte"><h3>${h(ort.hotel ? ort.hotel[0] : "Steht noch nicht fest")}</h3><p class="leise">${h(ort.name)}, ${spanne(ort)}</p>${ort.hotel ? `<p class="fuss">${kLink(ort.hotel[1])}</p>` : ""}</div><p class="fuss">${verweis(`Was es ${ort.name.startsWith("Koh") ? "auf" : "in"} ${ort.name} alles gibt`, "#/orte/" + ort.id)}</p>` : ""}</div></div>${tag.d === heute ? pushZeile() : ""}</main>`;
+}
+/* Was mit der Uhr geht, läuft auch in einer offenen App weiter: Karte, Programmpunkt und Anrede */
+function mitDerUhr() {
+  if (document.hidden) return; const neu = (alt, html) => { if (!alt || !html) return; const t = document.createElement("template"); t.innerHTML = html; if (t.content.firstElementChild && !alt.isEqualNode(t.content.firstElementChild)) alt.replaceWith(t.content.firstElementChild); };
+  neu($("main > .gerade"), $("main > .gerade") && ohneFehler(lageKarte)); neu($(".gruss p"), $(".gruss") && ohneFehler(begruessung).replace(/^.*?(<p>.*<\/p>).*$/s, "$1"));
+  const A = $(".ablauf[data-tag]"); if (!A) return; const a = laeuftGerade(A.dataset.tag);
+  [...A.children].forEach((li, i) => { li.classList.toggle("jetzt", i === a); if (i === a) li.setAttribute("aria-current", "time"); else li.removeAttribute("aria-current"); });
 }
 const lageKarte = () => { const l = lage(); if (!l) return uhrzeile(); const bild = l.art === "eigen" ? "📍" : I.karte.arten[l.art]?.[0]; return `<a class="gerade" href="#/reise"><span class="gross-bild" aria-hidden="true">${bild || "<i></i>"}</span><span class="mitte">${l.plan ? '<small>Laut Plan gerade</small>' : ""}<b>${h(l.text)}</b><small>${[l.noch ? nochText(l.noch) : "", l.dazu || "", `in Thailand ist es ${uhr(thaiMs())} Uhr`].filter(Boolean).map(h).join(" · ")}</small></span></a>`; };
 /* Reisefieber: Karte auf der Startseite, Einzelheiten beim Antippen */
@@ -619,12 +632,10 @@ async function feiern() {
   O.style.visibility = "hidden"; R.classList.remove("feiert"); feiert = false; ($(".marken .neu") || [...document.querySelectorAll(".marken .da")].at(-1))?.animate({ transform: ["scale(1)", "scale(1.5)", "scale(1)"] }, { duration: 420, easing: "ease-out" }); setTimeout(() => E.remove(), 4000);
 }
 function podest(f) {
-  const R = f.runde, selbst = '<p class="mitte-text"><b>Ihr seid außer Konkurrenz</b><span class="leise">Ihr reist selbst mit. Eure Flamme brennt trotzdem, aufs Treppchen kommen nur die Daheimgebliebenen.</span></p>';
-  if (f.reist && !R.length) return selbst; if (!f.reist && R.length < 2) return '<p class="leise">Sobald noch jemand mitliest, geht hier das Rennen los.</p>';
-  const auf = R.slice(0, 3), mein = f.reist ? -1 : R.findIndex(x => x.k === f.k), tier = x => TIERE[x?.a]?.[0], platz = f.platz, buehne = treppchen(auf, mein, f.reist ? "Treppchen der Daheimgebliebenen" : `Du stehst auf Platz ${platz} von ${R.length}`);
-  if (f.reist) return buehne + selbst;
+  const R = f.runde; if (R.length < 2) return '<p class="leise">Sobald noch jemand mitliest, geht hier das Rennen los.</p>';
+  const mein = R.findIndex(x => x.k === f.k), tier = x => TIERE[x?.a]?.[0], platz = f.platz, buehne = treppchen(R.slice(0, 3), mein, `Du stehst auf Platz ${platz} von ${R.length}`);
   const vor = mein > 0 ? R[mein - 1] : null, fehlt = vor ? Math.max(1, vor.p - f.p + 1) : 0, gleich = R.filter(x => x.platz === platz && x.k !== f.k), mit = gleich.length < 3 && gleich.every(tier) ? gleich.map(tier).join(" und ") : gleich.length === 1 ? "jemand anderem" : `${gleich.length} anderen`;
-  return `${buehne}<p class="mitte-text"><b>${platz === 1 ? gleich.length ? "Du teilst dir die Krone!" : "Die Krone gehört dir!" : `Du stehst auf Platz ${platz} von ${R.length}`}</b><span class="leise">${f.p} Punkte${gleich.length ? `, gleichauf mit ${mit}` : ""}${!vor ? ". Weiter so!" : vor.p <= f.p ? ". Für Platz 1 fehlen dir noch Reisetage." : `, noch ${fehlt} bis Platz ${vor.platz}${tier(R.find(x => x.platz === vor.platz)) ? ` (${tier(R.find(x => x.platz === vor.platz))})` : ""}`}</span></p>`;
+  return `${buehne}<p class="mitte-text"><b>${platz === 1 ? gleich.length ? "Du teilst dir die Krone!" : "Die Krone gehört dir!" : `Du stehst auf Platz ${platz} von ${R.length}`}</b><span class="leise">${f.p} Punkte${gleich.length ? `, gleichauf mit ${mit}` : ""}${!vor ? ". Weiter so!" : vor.p <= f.p ? ". Für Platz 1 fehlen dir noch Reisetage." : `, noch ${fehlt} bis Platz ${vor.platz}${tier(R.find(x => x.platz === vor.platz)) ? ` (${tier(R.find(x => x.platz === vor.platz))})` : ""}`}</span></p>${f.reist ? '<p class="leise klein mitte-text">Dich siehst nur du hier: Weil du selbst mitreist, zählst du bei den anderen nicht mit.</p>' : ""}`;
 }
 function seiteFieber() {
   const f = ohneFehler(fieberStand, null); if (!f) return seiteTag(); const [titel, text, ring] = fieberText(f), foto = T.fotos.length;
@@ -726,6 +737,6 @@ function los(inhalt) {
   navigator.serviceWorker?.addEventListener("message", e => { if (!e.data?.ziel) return; if ($("dialog[open]")) $("dialog[open]").close(); location.hash = e.data.ziel; tagebuchHolen(); });
   const nachsehen = () => { if (document.hidden) return; if (datum(jetzt()) + heimDatum() !== gezeichnet && !$("dialog[open]") && !$("#name")) neuZeichnen(); tagebuchHolen(); gastMelden(); };
   document.addEventListener("visibilitychange", nachsehen); addEventListener("online", nachsehen); setInterval(nachsehen, 150000);
-  setInterval(() => { const z = $("#thaizeit"); if (z && !document.hidden) z.textContent = thaiJetzt() + " Uhr"; }, 15000);
+  setInterval(() => { const z = $("#thaizeit"); if (z && !document.hidden) z.textContent = thaiJetzt() + " Uhr"; ohneFehler(mitDerUhr); }, 15000); document.addEventListener("visibilitychange", () => ohneFehler(mitDerUhr));
 }
 starten();
