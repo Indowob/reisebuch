@@ -540,7 +540,7 @@ let neuDa = new Set();
 const ungesehen = () => { const g = speicher.lies("gesehen"); return g ? T.fotos.filter(f => !g.includes(f.i)) : []; };
 const alsGesehen = (ids = T.fotos.map(f => f.i)) => { const g = speicher.lies("gesehen") || []; if (!speicher.lies("gesehen") || ids.some(i => !g.includes(i))) speicher.setz("gesehen", [...new Set([...g, ...ids])]); };
 const waechter = "IntersectionObserver" in window ? new IntersectionObserver(l => l.forEach(e => { if (e.isIntersecting) { waechter.unobserve(e.target); fotoLaden(e.target); } }), { rootMargin: "400px" }) : null;
-const fotoLaden = img => { img.onload = () => img.closest("button").classList.toggle("hoch", img.naturalHeight > img.naturalWidth); fotoAdresse(img.dataset.foto).then(a => { img.src = a; }).catch(() => { img.closest("button").classList.add("fehlt"); }); };
+const fotoLaden = img => { img.onload = () => img.closest("figure").classList.toggle("hochkant", img.naturalHeight > img.naturalWidth); fotoAdresse(img.dataset.foto).then(a => { img.src = a; }).catch(() => { img.closest("button").classList.add("fehlt"); }); };
 const punkte = d => [...tagVon(d).programm.filter(p => !T.aus.includes(p.i)), ...T.eintraege.filter(e => e.d === d).map(e => ({ i: e.i, z: e.z || "", t: e.t, eigen: true, de: deutscheZeit(d, e.z || "") }))].sort((a, b) => rang(a.z) - rang(b.z));
 const zeitText = z => /^\d\d:\d\d$/.test(z) ? z + " Uhr" : z;
 /* Fotos eines Tages nach Programmpunkten, in der Reihenfolge des Tages. Ohne Punkt stehen sie am Schluss. */
@@ -550,7 +550,26 @@ function gruppen(d) {
 }
 const fotosZu = p => T.fotos.filter(f => f.p && f.p === p.i);
 const alleFotos = () => I.tage.flatMap(t => gruppen(t.d).flatMap(g => g.l.map(f => ({ ...f, punkt: g.p }))));
-const fotoRaster = (l, mitText = true) => l.length ? `<div class="fotos${["", " eins", " zwei"][l.length] || ""}">${l.map(f => `<figure${neuDa.has(f.i) ? ' class="neu"' : ""}><button type="button"${filmMarke(f.m)} data-gross="${h(f.i)}" aria-label="${neuDa.has(f.i) ? "Neu: " : ""}${h(f.b || (f.m ? "Video vom " : "Foto vom ") + langDatum(f.d))}, ${f.m ? "ansehen" : "groß ansehen"}"><img data-foto="${h(f.i)}" alt=""></button>${daumenKlein(f.i)}${mitText && f.b ? `<figcaption>${h(f.b)}</figcaption>` : ""}</figure>`).join("")}</div>` : "";
+/* Fotos stehen als Mosaik nebeneinander: alle auf einen Blick, nichts versteckt sich hinter einem Wisch. Der Text liegt im Bild, darum bekommt ein Foto mit Text möglichst einen breiten Platz.
+   Die Reihenfolge bleibt immer die des Tages. Reihen: weit = 1 Bild, zwei, drei, links/rechts = ein großes und daneben zwei kleine übereinander. Gewählt wird die Aufteilung mit den wenigsten Nachteilen.
+   eng: im Tagesplan, dort ist die Spalte schmal; gezeigt werden höchstens vier, das vierte sagt dann, wie viele es noch sind */
+const MOSAIK = [["weit", 1, 4, []], ["zwei", 2, 2, []], ["drei", 3, 1.5, [0, 1, 2]], ["links", 3, 2, [1, 2]], ["rechts", 3, 2.05, [0, 1]]];
+function mosaikPlan(last, eng) {                                                          // last: wie schlecht ein Bild auf eine kleine Kachel passt, 0 = gut
+  const gross = x => x === "links" || x === "rechts", best = [[0, []]];
+  for (let bis = 1; bis <= last.length; bis++) for (const [art, n, preis, schmal] of MOSAIK) {
+    const ab = bis - n; if (ab < 0) continue; const [bisher, reihen] = best[ab];
+    const summe = bisher + preis + (gross(art) ? (ab ? (gross(reihen.at(-1)) ? .8 : 0) : -.7) : 0) + schmal.reduce((x, k) => x + last[ab + k], 0);
+    if (!best[bis] || summe < best[bis][0] - 1e-9) best[bis] = [summe, [...reihen, art]];
+  }
+  return best[last.length][1];
+}
+function fotoRaster(alle, { mitText = true, eng = false } = {}) {
+  if (!alle.length) return ""; const l = eng ? alle.slice(0, 4) : alle, mehr = alle.length - l.length ? alle.length - 3 : 0;
+  const bild = (f, k) => { const rest = mehr && k === 3, neu = neuDa.has(f.i);
+    return `<figure${neu ? ' class="neu"' : ""}><button type="button"${rest ? "" : filmMarke(f.m)} data-gross="${h(f.i)}" aria-label="${rest ? `Noch ${mehr} weitere ansehen` : `${neu ? "Neu: " : ""}${h(f.b || (f.m ? "Video vom " : "Foto vom ") + langDatum(f.d))}, ${f.m ? "ansehen" : "groß ansehen"}`}"><img data-foto="${h(f.i)}" alt=""></button>${rest ? `<span class="nochmehr" aria-hidden="true">+${mehr}</span>` : `${mitText && f.b ? `<figcaption${f.m ? ' class="amfilm"' : ""}><span>${h(f.b)}</span></figcaption>` : ""}${daumenKlein(f.i)}`}</figure>`; };
+  if (l.length === 1) return `<div class="mosaik allein">${bild(l[0], 0)}</div>`;
+  let k = 0; return `<div class="mosaik${eng ? " eng" : ""}">${mosaikPlan(l.map((f, i) => { const t = mitText && f.b; return mehr && i === 3 ? 0 : f.m && (t || eng) ? 5 : t ? (eng ? 5 : 1.5) : 0; }), eng).map(art => { const n = MOSAIK.find(m => m[0] === art)[1], r = l.slice(k, k + n).map((f, i) => bild(f, k + i)).join(""); k += n; return `<div class="mr-${art}">${r}</div>`; }).join("")}</div>`;
+}
 
 /* Daumen hoch: ein Antippen, noch eins nimmt ihn zurück. Steht im eigenen Eintrag der Gästeliste, nur die Reisenden sehen, von wem er kommt. Ohne Netz geht er beim nächsten Nachsehen raus */
 const DAUMEN = '<svg class="daumen" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.500 10.800 11.300 3.200c1.700 0 2.700 1.100 2.700 2.700v3.300h4.600c1.400 0 2.400 1.200 2.100 2.600l-1.300 6.500c-.2 1-1.100 1.700-2.100 1.700H7.500zM3.300 10.800h4.200V20H3.300z"/></svg>';
@@ -576,8 +595,9 @@ function grossZeigen(id) {
   const D = $("dialog.gross") || grossFenster(), f = l[i], ort = ortVon(tagVon(f.d).ort), wann = [langDatum(f.d), f.punkt?.z && zeitText(f.punkt.z)].filter(Boolean).join(", ");
   const titel = f.b || f.punkt?.t || wann, dazu = [f.b && f.punkt?.t, titel !== wann && wann, ort?.name].filter(Boolean).join(" · ").replace(/(\d\.) (?=[A-Z])/g, "$1\u00a0").replace(/ Uhr/g, "\u00a0Uhr");
   const pfeil = (n, name, text, zeichen) => `<button type="button" data-${name} data-gross="${h(l[n]?.i || "")}"${l[n] ? "" : " disabled"} aria-label="${text}">${zeichen}</button>`;
-  D.innerHTML = `${f.m ? `<video controls playsinline aria-label="${h(titel)}"></video>` : `<img alt="${h(titel)}">`}<div class="unter"><p class="titel">${h(titel)}</p>${dazu ? `<p>${h(dazu)}</p>` : ""}${f.m ? '<p class="laden" role="status">Video wird geladen …</p>' : ""}${daumenKnopf(id)}</div><div class="leiste2">${pfeil(i - 1, "zurueck", "Voriges Bild", "‹")}<span>${i + 1} von ${l.length}</span>${pfeil(i + 1, "weiter", "Nächstes Bild", "›")}</div><button type="button" class="zu" data-zu aria-label="Schließen">×</button>`;
-  const bild = D.querySelector("img, video"); fotoAdresse(id).then(a => { bild[f.m ? "poster" : "src"] = a; }).catch(() => { if (!f.m) D.querySelector(".titel").textContent = "Dieses Foto lässt sich gerade nicht laden."; });
+  D.innerHTML = `${f.m ? `<video controls playsinline aria-label="${h(titel)}"></video>` : `<img alt="${h(titel)}">`}<div class="unter"><p class="titel">${h(titel)}</p>${dazu ? `<p>${h(dazu)}</p>` : ""}${f.m ? '<p class="laden" role="status">Video wird geladen …</p>' : ""}</div><div class="leiste2">${daumenKnopf(id)}<div class="blaettern">${pfeil(i - 1, "zurueck", "Voriges Bild", "‹")}<span>${i + 1} von ${l.length}</span>${pfeil(i + 1, "weiter", "Nächstes Bild", "›")}</div></div><button type="button" class="zu" data-zu aria-label="Schließen">×</button>`;
+  const bild = D.querySelector("img, video"); if (!bilder.has(id)) D.style.removeProperty("--bild");
+  fotoAdresse(id).then(a => { bild[f.m ? "poster" : "src"] = a; if (bild.isConnected) D.style.setProperty("--bild", `url("${a}")`); }).catch(() => { if (!f.m) D.querySelector(".titel").textContent = "Dieses Foto lässt sich gerade nicht laden."; });
   if (f.m) { const s = D.querySelector(".laden"); videoAdresse(id, f.m[0], n => { s.textContent = `Video wird geladen … ${n} %`; }).then(a => { s.remove(); if (bild.isConnected && D.open) { bild.src = a; bild.play().catch(() => { }); } }).catch(() => { s.textContent = "Das Video lässt sich gerade nicht laden."; }); }
   [l[i + 1], l[i - 1]].forEach(n => { if (n) fotoAdresse(n.i).catch(() => { }); });          // Nachbarn schon holen, damit Blättern nicht wartet
   if (!D.open) D.showModal(); D.focus();                                                // Fokus aufs Fenster: kein Rahmen um den Pfeil, Pfeiltasten gehen weiter
@@ -632,7 +652,7 @@ function laeuftGerade(d) {
 function programm(tag) {
   const l = imPlan(tag.d), aktiv = laeuftGerade(tag.d);
   if (!l.length) return `<p class="leise">Der Plan für diesen Tag ändert sich gerade. Sobald es etwas Neues gibt, steht es hier.</p>`;
-  return `<ol class="ablauf" data-tag="${tag.d}">${l.map((p, i) => { const fest = /^\d\d:\d\d$/.test(p.z); return `<li class="${p.eigen ? "eigen" : ""}${i === aktiv ? " jetzt" : ""}"${i === aktiv ? ' aria-current="time"' : ""}><time>${h(p.z)}${fest ? `<small>${p.de ? "deutsche Zeit" : `bei euch ${beiEuch(p.z)}`}</small>` : ""}</time><div>${p.eigen ? '<small class="marke ja">von uns ergänzt</small>' : ""}<h3>${h(p.t)}</h3>${p.x ? `<p>${h(p.x)}</p>` : ""}${p.k || p.l ? `<div class="fuss">${kLink(p.k)}${p.l ? verweis(p.l[0], p.l[1]) : ""}</div>` : ""}${fotoRaster(fotosZu(p))}</div></li>`; }).join("")}</ol>`;
+  return `<ol class="ablauf" data-tag="${tag.d}">${l.map((p, i) => { const fest = /^\d\d:\d\d$/.test(p.z); return `<li class="${p.eigen ? "eigen" : ""}${i === aktiv ? " jetzt" : ""}"${i === aktiv ? ' aria-current="time"' : ""}><time>${h(p.z)}${fest ? `<small>${p.de ? "deutsche Zeit" : `bei euch ${beiEuch(p.z)}`}</small>` : ""}</time><div>${p.eigen ? '<small class="marke ja">von uns ergänzt</small>' : ""}<h3>${h(p.t)}</h3>${p.x ? `<p>${h(p.x)}</p>` : ""}${p.k || p.l ? `<div class="fuss">${kLink(p.k)}${p.l ? verweis(p.l[0], p.l[1]) : ""}</div>` : ""}${fotoRaster(fotosZu(p), { eng: true })}</div></li>`; }).join("")}</ol>`;
 }
 function seiteTag(arg) {
   const heute = datum(jetzt()), erster = I.tage[0].d, letzter = I.tage.at(-1).d, vorher = heute < erster, nachher = heute > letzter;
@@ -748,8 +768,8 @@ function seiteFieber() {
     <h2>Deine Abzeichen</h2><ul class="orden-liste">${I.fieber.abzeichen.map(([n, bild, name]) => `<li class="${f.f >= n ? "da" : "zu"}"><i>${f.f >= n ? bild : SCHLOSS}</i><b>${f.f >= n ? h(name) : "Geheim"}</b><small>${n === 1 ? "1 Tag dabei" : f.f >= n ? `${n} Tage dabei` : `ab ${n} Tagen`}</small></li>`).join("")}</ul>
     <details class="reihe" style="margin-top:22px"><summary><span class="mitte"><b>So wird gezählt</b><small>Tage, Daumen und der Rettungsring</small></span></summary><div class="innen"><p>Jeder Reisetag, an dem du die App öffnest, bringt die Flamme weiter. Die Tage müssen nicht aufeinander folgen.</p><p>Der Rettungsring 🛟 schenkt dir einmal einen verpassten Tag.</p><p>Fürs Treppchen gibt es bis zu 70 Punkte für deine Tage und bis zu 30 dafür, wie viele unserer Fotos einen Daumen von dir haben. Jeder Daumen bringt dazu 1 Punkt extra. Bisher hast du ${f.h.size} von ${foto} ${foto === 1 ? "Foto" : "Fotos"} einen Daumen gegeben. Für Platz 1 musst du mindestens halb so oft da gewesen sein wie der Fleißigste.</p><p class="leise">Die anderen sehen nur dein Reisetier, nicht deinen Namen.</p></div></details></main>`;
 }
-/* Noch nicht angesehene Fotos, höchstens drei */
-const neueFotos = () => { const l = ungesehen(); return l.length ? `<h2>${l.length === 1 ? "Neu angekommen" : `${medien(l)} neu`}</h2>${fotoRaster(l.slice(-3).reverse(), false)}${l.length > 3 ? `<p class="fuss">${verweis("Alle ansehen", "#/fotos")}</p>` : ""}` : ""; };
+/* Noch nicht angesehene Fotos, die neuesten drei */
+const neueFotos = () => { const l = ungesehen(); return l.length ? `<h2 class="mit-alle">${l.length === 1 ? "Neu angekommen" : `${medien(l)} neu`}${l.length > 3 ? '<a href="#/fotos">Alle ansehen</a>' : ""}</h2>${fotoRaster(l.slice(-3).reverse())}` : ""; };
 const uhrzeile = () => `<p class="uhrzeile">In Thailand ist jetzt <b id="thaizeit">${h(thaiJetzt())} Uhr</b>.</p>`;
 const WEGE = [["heute", "Heute", "Was wir an einem Tag vorhaben. Oben könnt ihr jeden Tag antippen."], ["reise", "Reiseplan", "Alle Stationen und Tage, mit Karte."], ["fotos", "Fotos & Videos", "Alles von unterwegs, nach Tagen und Erlebnissen geordnet."], ["orte", "Sehenswertes", "Was es an unseren Stationen noch alles gibt."]];
 function seiteVorher(heute) {
@@ -768,10 +788,10 @@ function seiteReise() {
 /* Fotoseite: je Tag ein Album, darin je Programmpunkt eine Gruppe. Ein einzelnes Bild steht neben seinem Text. */
 function gruppe({ p, l }) {
   const allein = l.length === 1, text = allein && l[0].b;
-  return `<div class="gruppe${allein ? " allein" : ""}"><div class="text">${p?.z ? `<time>${h(zeitText(p.z))}</time>` : ""}<h3>${h(p ? p.t : "Unterwegs")}</h3>${text ? `<p>${h(text)}</p>` : ""}</div>${fotoRaster(l, !allein)}</div>`;
+  return `<div class="gruppe${allein ? " allein" : ""}"><div class="text">${p?.z ? `<time>${h(zeitText(p.z))}</time>` : ""}<h3>${h(p ? p.t : "Unterwegs")}</h3>${text ? `<p>${h(text)}</p>` : ""}</div>${fotoRaster(l, { mitText: !allein })}</div>`;
 }
 const albumTage = () => I.tage.filter(t => T.fotos.some(f => f.d === t.d)).reverse();
-const alben = () => albumTage().map(t => `<section class="album" id="album-${t.d}" style="${farbe(t.ort)}"><header><h2>${h(langDatum(t.d))}</h2><p><span class="band"></span>${h(ortVon(t.ort)?.name || "Anreise")}<a href="#/heute/${t.d}">Tagesplan</a></p></header>${gruppen(t.d).map(gruppe).join("")}</section>`).join("");
+const alben = () => albumTage().map(t => `<section class="album" id="album-${t.d}" style="${farbe(t.ort)}"><header><h2>${h(langDatum(t.d).replace(/^(..)[a-z]+,/, "$1,"))}</h2><p>${h(ortVon(t.ort)?.name || "Anreise")}</p><a href="#/heute/${t.d}">Tagesplan</a></header>${gruppen(t.d).map(gruppe).join("")}</section>`).join("");
 function seiteFotos() {
   const tage = albumTage(), n = T.fotos.length;
   const sprung = tage.length > 1 ? `<nav class="tage" aria-label="Zu einem Tag springen">${tage.map(t => { const x = new Date(zeitMs(t.d)); return `<a href="#/fotos" data-album="${t.d}" style="${farbe(t.ort)}">${TAG[x.getUTCDay()]}<b>${x.getUTCDate()}</b></a>`; }).join("")}</nav>` : "";
@@ -790,7 +810,7 @@ function seiteOrte(id) {
   const tipp = e => `<li><h3>${h(e.name)}</h3>${e.plan ? `<p><span class="marke ja">Haben wir vor, ${wann(e)}</span></p>` : ""}<p>${h(e.text)}</p><p class="fuss">${kLink(e.karte)}${e.plan && e.tage.length ? verweis("Tagesplan", "#/heute/" + e.tage[0]) : ""}</p></li>`;
   const gruppe = ([k, titel]) => { const vor = fest.filter(e => e.kat === k), l = [...vor, ...rest.filter(e => e.kat === k)]; return l.length ? `<details class="reihe rubrik"><summary><span class="mitte"><b>${titel}</b><small>${h(vorschau(l))}</small>${vor.length ? `<small class="ja">${vor.length === l.length ? (l.length === 1 ? "Haben wir vor" : "Haben wir alles vor") : `${vor.length} davon haben wir vor`}</small>` : ""}</span></summary><ul class="raster tipps">${l.map(tipp).join("")}</ul>${l.length > 2 ? `<button type="button" class="link zuklappen" data-zuklappen>${titel} zuklappen</button>` : ""}</details>` : ""; };
   return `${kopf(o.name, o.satz, ["Sehenswertes", "#/orte"], spanne(o))}<div class="baender" aria-hidden="true"><i style="${farbe(id)};flex:1"></i></div><main class="breite" style="${farbe(id)}">
-    ${bilderHier.length ? `<h2>Unsere Fotos von hier</h2>${fotoRaster(bilderHier.slice(-3).reverse(), false)}${bilderHier.length > 3 ? `<p class="fuss">${verweis(`Alle ${medien(T.fotos)} ansehen`, "#/fotos")}</p>` : ""}` : ""}
+    ${bilderHier.length ? `<h2>Unsere Fotos von hier</h2>${fotoRaster(bilderHier.slice(-3).reverse())}${bilderHier.length > 3 ? `<p class="fuss">${verweis(`Alle ${medien(T.fotos)} ansehen`, "#/fotos")}</p>` : ""}` : ""}
     <h2>Das gibt es hier</h2><p class="leise">Was wir vorhaben, ist <span class="marke ja">grün</span> markiert.</p><div class="gruppe-auf">${Object.entries(ART).map(gruppe).join("")}</div></main>`;
 }
 
