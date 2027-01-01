@@ -563,16 +563,16 @@ function grossZeigen(id) {
 const seitenName = ziel => { const [, s = "heute", a] = ziel.split("/"); return s === "fieber" ? "Reisefieber" : s === "heute" ? (tagVon(a) ? kurzDatum(a) : "Heute") : s === "orte" && ortVon(a) ? ortVon(a).name : WEGE.find(w => w[0] === s)?.[1] || "Zurück"; };
 const zurueckLink = fest => { const v = fest && history.state?.von; return !fest ? "" : `<a class="zurueck" href="${h(v || fest[1])}"${v ? " data-zurueck" : ""}>‹ ${h(v ? seitenName(v) : fest[0])}</a>`; };
 const kopf = (titel, text = "", zurueck = null, ueber = "", vorn = "") => `<header class="kopf"><div class="breite">${zurueckLink(zurueck)}${vorn}${ueber ? `<p class="ueber">${h(ueber)}</p>` : ""}<h1>${h(titel)}</h1>${text ? `<p>${h(text)}</p>` : ""}</div></header>`;
-/* Persönliche Begrüßung auf der Startseite: bei jedem Besuch anders, nach der Uhr des Geräts, dem Tier, dem Ort und dem, was gerade läuft. Ein Tipp bringt den nächsten Spruch.
-   Gemerkt wird: n = wievielter, t = wann, g = Gruß, s = Spruch, w = vorgestelltes Tier, alt = zuletzt gezeigte */
+/* Persönliche Begrüßung auf der Startseite: bei jedem Besuch anders, nach der Uhr des Geräts, dem Tier, dem Ort und dem, was gerade läuft. Antippen bringt je Besuch drei weitere Sprüche, höchstens acht am Tag: So entdeckt man bis zum Ende der Reise fast alle, kann sie aber nicht durchblättern.
+   Gemerkt wird: n = wievielter, t = wann, g = Gruß, s = Spruch, w = vorgestelltes Tier, tipp = Tipps in diesem Besuch, tag = [Tag, Tipps an diesem Tag], alt = zuletzt gezeigte */
 function spruchNeu(getippt) {
-  const S = I.sprueche, v = speicher.lies("spruch") || { n: 0, alt: [] }, T = TIERE[gast.a], zieh = l => { const frei = (l || []).filter(x => !v.alt.includes(x)); return frei[Math.floor(Math.random() * frei.length)]; };
+  const S = I.sprueche, v = speicher.lies("spruch") || { n: 0, alt: [] }, T = TIERE[gast.a], zieh = l => { const frei = (l || []).filter(x => !v.alt.includes(x) && !(getippt && x.startsWith("Tipp auf"))); return frei[Math.floor(Math.random() * frei.length)]; };
   if (T && v.w !== gast.a) { v.w = gast.a; v.s = `Dein Reisetier: ${T[0]}. ${T[1]}`; }                         // neues Tier: erst einmal vorstellen
   else {
     const l = ohneFehler(lage, null), ort = tagVon(datum(jetzt()))?.ort, quellen = [S.tiere[gast.a], S.wissen, S.lage[l?.art], S.spass, S.orte[ort], S.wissen], n = v.n++;
     let s; for (let k = 0; k < quellen.length && !s; k++) s = zieh(quellen[(n + k) % quellen.length]); if (!s) { v.alt = v.alt.slice(-15); s = zieh(S.spass) || S.spass[0]; } v.s = s; v.alt = [...v.alt, s].slice(-70);
   }
-  if (!getippt || !v.g) { const h = new Date().getHours(), G = S.gruesse, l = [...(h >= 5 && h < 11 ? G.morgen : h >= 11 && h < 18 ? G.tag : h >= 18 && h < 23 ? G.abend : G.nacht), ...(h >= 5 && h < 23 ? G.immer : [])].filter(x => x !== v.g); v.g = l[Math.floor(Math.random() * l.length)]; v.t = Date.now(); }
+  const heute = heimDatum(); v.tipp = getippt ? (v.tipp || 0) + 1 : 0; if (v.tag?.[0] !== heute) v.tag = [heute, 0]; if (getippt) v.tag[1]++; if (!getippt || !v.g) { const h = new Date().getHours(), G = S.gruesse, l = [...(h >= 5 && h < 11 ? G.morgen : h >= 11 && h < 18 ? G.tag : h >= 18 && h < 23 ? G.abend : G.nacht), ...(h >= 5 && h < 23 ? G.immer : [])].filter(x => x !== v.g); v.g = l[Math.floor(Math.random() * l.length)]; v.t = Date.now(); }
   speicher.setz("spruch", v); return v;
 }
 function begruessung() {
@@ -629,10 +629,10 @@ function fieberZeile(f) {
   if (!n) return "Alle Tage dabei. Du bist unschlagbar!"; if (f.bisher > 1 && a?.[0] === f.f) return `Neues Abzeichen: ${a[2]}. Stark!`;
   return jedenTag(rest === 1 ? ["Morgen knackt ein Schloss. Nicht verpassen!", "Einmal schlafen, dann knackt das Schloss!", "Morgen lüftet sich ein Geheimnis!"] : ["Täglich reinschauen, Schlösser knacken!", `Noch ${rest} Tage, dann knackt ein Schloss!`, `In ${rest} Tagen lüftet sich ein Geheimnis!`]);
 }
-/* Zwei Ziele: oben die Reisefieber-Seite, der goldene Streifen springt dort gleich zum Treppchen */
+/* Die ganze Karte führt zur Reisefieber-Seite, dort kommt gleich nach der Flamme das Treppchen. Der Pfeil sitzt auf der Kante, weil er für beides gilt */
 function fieberKarte() {
   const f = fieberStand(); if (!f) return ""; const R = f.runde, klein = n => R[n] ? `<i class="m${n + 1}">${n ? "" : KRONE}${tierBild(R[n].a) || `<span class="tier grau">${PERSON}</span>`}<u></u></i>` : "";
-  return `<div class="fieber knapp"><a class="hin" href="#/fieber"><span class="oben"><b>Dein Reisefieber</b><small>${f.bisher ? `${f.f} von ${I.tage.length} Tagen` : ""}</small></span><small class="zeile">${h(fieberZeile(f))}</small>${flammenBalken(f.f, "", 1.15)}</a>${R.length > 1 ? `<a class="zumtreppchen" href="#/fieber/treppchen"><span class="mini" aria-hidden="true">${klein(1)}${klein(0)}${klein(2)}</span><b>Siegertreppchen</b><span class="weiter" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M7 3.500l6.500 6.500L7 16.500"/></svg></span></a>` : ""}</div>`;
+  return `<a class="fieber knapp" href="#/fieber"><span class="hin"><span class="oben"><b>Dein Reisefieber</b><small>${f.bisher ? `${f.f} von ${I.tage.length} Tagen` : ""}</small></span><small class="zeile">${h(fieberZeile(f))}</small>${flammenBalken(f.f, "", 1.15)}</span>${R.length > 1 ? `<span class="zumtreppchen"><span class="mini" aria-hidden="true">${klein(1)}${klein(0)}${klein(2)}</span><b>Siegertreppchen</b></span>` : ""}<span class="weiter" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M7 3.500l6.500 6.500L7 16.500"/></svg></span></a>`;
 }
 /* Ein neues Abzeichen bekommt einen Auftritt: Das Schloss wackelt und springt auf, das Abzeichen ploppt groß heraus, Konfetti, dann fliegt es an seinen Platz in der Leiste.
    Je Abzeichen nur einmal. Antippen kürzt ab. Liegt neben dem body, damit ein Neuzeichnen der Seite nicht stört */
@@ -676,8 +676,8 @@ function podest(f) {
 function seiteFieber() {
   const f = ohneFehler(fieberStand, null); if (!f) return seiteTag(); const [titel, text, ring] = fieberText(f), foto = T.fotos.length;
   return `${kopf("Dein Reisefieber", f.bisher ? `An ${f.f} von ${I.tage.length} Reisetagen dabei` : "Ab dem 1. Januar zählt jeder Tag.", ["Heute", "#/heute"])}<main class="breite"><p class="vorweg">An jedem Reisetag, an dem du hier reinschaust, wächst deine Flamme und du sammelst Abzeichen. Alle, die mitlesen, haben ihre eigene Flamme.</p><div class="fieber still">${flammenBalken(f.f, " hoch", 1.3)}<span class="unten"><b>${mitBild(titel)}</b><small>${mitBild(text)}</small>${ring ? `<small>${mitBild(ring)}</small>` : ""}</span></div>
+    <h2>Siegertreppchen</h2>${podest(f)}
     <h2>Deine Abzeichen</h2><ul class="orden-liste">${I.fieber.abzeichen.map(([n, bild, name]) => `<li class="${f.f >= n ? "da" : "zu"}"><i>${f.f >= n ? bild : SCHLOSS}</i><b>${f.f >= n ? h(name) : "Geheim"}</b><small>${n === 1 ? "1 Tag dabei" : f.f >= n ? `${n} Tage dabei` : `ab ${n} Tagen`}</small></li>`).join("")}</ul>
-    <h2 id="treppchen">Siegertreppchen</h2>${podest(f)}
     <details class="reihe" style="margin-top:22px"><summary><span class="mitte"><b>So wird gezählt</b><small>Tage, Daumen und der Rettungsring</small></span></summary><div class="innen"><p>Jeder Reisetag, an dem du die App öffnest, bringt die Flamme weiter. Die Tage müssen nicht aufeinander folgen.</p><p>Der Rettungsring 🛟 schenkt dir einmal einen verpassten Tag.</p><p>Fürs Treppchen gibt es bis zu 70 Punkte für deine Tage und bis zu 30 dafür, wie viele unserer Fotos einen Daumen von dir haben. Jeder Daumen bringt dazu 1 Punkt extra. Bisher hast du ${f.h.size} von ${foto} ${foto === 1 ? "Foto" : "Fotos"} einen Daumen gegeben. Für Platz 1 musst du mindestens halb so oft da gewesen sein wie der Fleißigste.</p><p class="leise">Die anderen sehen nur dein Reisetier, nicht deinen Namen.</p></div></details></main>`;
 }
 /* Noch nicht angesehene Fotos, höchstens drei */
@@ -745,7 +745,7 @@ function malen(ev, war) {
   if (seite !== "fotos" || ev) neuDa = new Set(); if (seite === "fotos") { ungesehen().forEach(f => neuDa.add(f.i)); alsGesehen(); } const neu = ungesehen().length;
   document.body.innerHTML = `${SEITEN[seite](arg)}<nav class="leiste" aria-label="Bereiche"><div>${WEGE.map(([id, t]) => `<a href="#/${id}"${id === seite || (id === "heute" && seite === "fieber") ? ' aria-current="page"' : ""}${id === "fotos" && neu ? ` aria-label="${h(t)}, ${neu} neu"` : ""}><span class="sym"><svg viewBox="0 0 24 24" aria-hidden="true">${SYM[id]}</svg>${id === "fotos" && neu ? `<i>${neu > 99 ? "99+" : neu}</i>` : ""}</span>${h(t)}</a>`).join("")}</div></nav>`;
   if (war?.auf) document.querySelectorAll("details").forEach((d, i) => { d.open = !!war.auf[i]; });
-  if (ev) scrollTo(0, war?.y || 0); if (ev && !war && seite === "fieber" && arg) document.getElementById(arg)?.scrollIntoView();
+  if (ev) scrollTo(0, war?.y || 0);
   const t = $(".tage [aria-current]"); if (t) t.parentElement.scrollLeft = t.offsetLeft - t.parentElement.clientWidth / 2 + 25;
   if (seite === "heute") setTimeout(() => feiern().catch(() => { }), 700);
   document.querySelectorAll("img[data-foto]").forEach(i => waechter ? waechter.observe(i) : fotoLaden(i));
@@ -761,7 +761,7 @@ addEventListener("click", e => {
   if (l) { if ("zurueck" in l.dataset) { e.preventDefault(); richtung = "zurueck"; return history.back(); } richtung = wohin(l); hoch = l.classList.contains("zurueck"); history.replaceState({ ...history.state, y: scrollY, auf: [...document.querySelectorAll("details")].map(d => d.open) }, ""); return; }
   const b = e.target.closest("button"); if (!b) return;
   if ("zuklappen" in b.dataset) { const d = b.closest("details"); if (d.getBoundingClientRect().top < 0) d.scrollIntoView(); klappen(d, false); d.querySelector("summary").focus({ preventScroll: true }); return; }
-  if ("spruch" in b.dataset) { spruchNeu(true); const W = b.querySelector("small"); W.textContent = speicher.lies("spruch").s; if (!ohneBewegung()) W.animate({ opacity: [0, 1], transform: ["translateY(6px)", "none"] }, { duration: 320, easing: "ease-out" }); return huepfen(); }
+  if ("spruch" in b.dataset) { const v = speicher.lies("spruch") || {}, W = b.querySelector("small"), genug = v.tipp >= 3 || (v.tag?.[0] === heimDatum() && v.tag[1] >= 8), satz = genug ? "Genug geplaudert! Später verrate ich dir mehr." : spruchNeu(true).s; if (W.textContent === satz) return huepfen(); W.textContent = satz; if (!ohneBewegung()) W.animate({ opacity: [0, 1], transform: ["translateY(6px)", "none"] }, { duration: 320, easing: "ease-out" }); return huepfen(); }
   if (b.dataset.daumen) return daumenKlick(b);
   if (b.dataset.gross) grossZeigen(b.dataset.gross);
   if ("zu" in b.dataset) b.closest("dialog").close();
