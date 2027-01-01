@@ -435,7 +435,10 @@ function lage(ms = jetzt()) {
   const [alt, neu, wechsel] = K.heim[d], heim = m < wechsel ? alt : neu, A = planAenderung(d), eigen = A.eigene.filter(([z]) => m >= minuten(z) && m < minuten(z) + 90).at(-1);
   if (eigen) return { art: "eigen", text: eigen[1], p: heim, plan: true };
   const e = liste.find(([v, b]) => m >= v && m < b && !A.aus.some(z => Math.abs(minuten(z) - v) <= 20));
-  if (e) { const [v, b, art, text, pts, a, z] = e, flugHin = n === 0 && b === 1440; return { art, text, p: aufKurve(pts, a, z, (ms % TAGMS / MIN - v) / (b - v)), plan: true, faehrt: z > a, noch: z > a || art === "flug" ? (flugHin ? 1080 - m + 490 : b - m) : 0 }; }
+  if (e) {
+    const [v, b, art, text, pts, a, z] = e, flugHin = n === 0 && b === 1440, noch = flugHin ? 1080 - m + 490 : b - m, dauer = flugHin || (n === 1 && v === 0 && art === "flug") ? 1080 - K.leben[I.tage[0].d].at(-1)[0] + 490 : b - v;      // der Hinflug geht über Mitternacht
+    return { art, text, teil: Math.min(1, Math.max(0, 1 - noch / dauer)), p: aufKurve(pts, a, z, (ms % TAGMS / MIN - v) / (b - v)), plan: true, faehrt: z > a, noch: z > a || art === "flug" ? noch : 0 };
+  }
   if (m >= 1410 || m < 450) { const t = m < 720 ? tag : I.tage[n + 1]; return { art: "schlafen", text: "Schlafenszeit", dazu: t ? `${m < 720 ? "Heute" : "Morgen"}: ${t.titel}` : "", p: heim }; }
   const o = I.orte.find(o => o.lon === heim[0]); return { art: "", text: o ? `${o.name.startsWith("Koh") ? "Auf" : "In"} ${o.name}` : "Unterwegs", p: heim, plan: true };
 }
