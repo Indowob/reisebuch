@@ -617,11 +617,16 @@ a.ticket small{font-size:11px;font-weight:700;letter-spacing:.04em;padding:1px 5
 @keyframes plopp{0%{transform:scale(.6)}60%{transform:scale(1.25)}100%{transform:none}}
 @media (prefers-reduced-motion:reduce){.marken .neu i,.magklein .daumen{animation:none!important}}
 
-/* Persönliche Begrüßung mit Reisetier. Alles ist ein Knopf: Antippen bringt den nächsten Spruch */
-.gruss{display:flex;align-items:center;gap:14px;width:100%;min-height:84px;margin:0 0 16px;padding:0;border:0;background:none;color:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.gruss .bild{position:relative;flex:none;width:76px;height:84px}.gruss .tier{width:76px;height:76px;box-shadow:0 0 0 3px rgba(255,255,255,.9)}
-.gruss .bild i{position:absolute;left:50%;bottom:-1px;transform:translateX(-50%);padding:1px 9px 2px;border-radius:10px;background:#f0f8f7;color:#0b3b47;font:700 14px/17px var(--schmal);white-space:nowrap;box-shadow:0 0 0 2px var(--panel)}
-.gruss .worte{min-width:0}.gruss b{display:block;font:700 25px/1.15 var(--schmal);color:var(--auf-panel)}.gruss small{display:block;margin-top:4px;min-height:2.7em;font-size:15px;line-height:1.35;color:var(--auf-panel2)}
+/* Tagesseiten: knapper Kopf, zuerst die Reise, darunter spricht das Reisetier. Die ganze Zeile ist ein Knopf */
+.kopf.knapp .breite{padding-top:12px;padding-bottom:10px}.kopf.knapp+.tage{padding-top:0}.kopf.knapp .ueber{margin:0;font-size:14.5px;line-height:1.3}.kopf.knapp h1{font-size:29px}.kopf.knapp p{margin-top:3px;font-size:15.5px;line-height:1.4}
+.gruss{display:flex;align-items:flex-end;gap:15px;width:100%;margin:10px 0 0;padding:0;border:0;background:none;color:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.gruss .tier{width:46px;height:46px;box-shadow:0 0 0 2px rgba(255,255,255,.9)}
+.blase{position:relative;flex:1;min-width:0;display:grid;grid-template-columns:1fr auto;align-items:center;gap:1px 12px;margin-bottom:3px;padding:6px 13px 8px 14px;border-radius:16px 16px 5px 16px;background:#f0f8f7;color:#16343c;font:400 15px/1.3 var(--schrift)}
+.blase .satz{grid-column:1/-1}.gruss b{font:700 17px/1.25 var(--schmal);color:#0b3b47}
+.zipfel{position:absolute;right:-12px;bottom:3px;width:14px;height:16px;fill:#f0f8f7}
+.punkte{display:flex;gap:5px;flex:none}.punkte u{width:7px;height:7px;border-radius:50%;background:#e8743b;animation:erzaehlt 3.3s ease-in-out infinite}.punkte u:nth-child(2){animation-delay:.55s}.punkte u:nth-child(3){animation-delay:1.1s}.punkte .weg{background:#c6d5d6;animation:none}
+@keyframes erzaehlt{0%,62%,100%{opacity:.25;transform:scale(.82)}22%,34%{opacity:1;transform:scale(1.18)}}
+@media (prefers-reduced-motion:reduce){.punkte u{animation:none}}
 
 /* Reisefieber auf der Startseite: knapp gehalten, damit es die Seite nicht beherrscht */
 .fieber.knapp{padding:0;overflow:hidden;position:relative}.fieber .hin{display:block;padding:10px 16px 6px;color:inherit;text-decoration:none}

@@ -562,7 +562,8 @@ function grossZeigen(id) {
 /* Wie in unserer App: Der Link oben links führt dorthin zurück, wo man herkam. Das feste Ziel gilt nur ohne Vorgänger */
 const seitenName = ziel => { const [, s = "heute", a] = ziel.split("/"); return s === "fieber" ? "Reisefieber" : s === "heute" ? (tagVon(a) ? kurzDatum(a) : "Heute") : s === "orte" && ortVon(a) ? ortVon(a).name : WEGE.find(w => w[0] === s)?.[1] || "Zurück"; };
 const zurueckLink = fest => { const v = fest && history.state?.von; return !fest ? "" : `<a class="zurueck" href="${h(v || fest[1])}"${v ? " data-zurueck" : ""}>‹ ${h(v ? seitenName(v) : fest[0])}</a>`; };
-const kopf = (titel, text = "", zurueck = null, ueber = "", vorn = "") => `<header class="kopf"><div class="breite">${zurueckLink(zurueck)}${vorn}${ueber ? `<p class="ueber">${h(ueber)}</p>` : ""}<h1>${h(titel)}</h1>${text ? `<p>${h(text)}</p>` : ""}</div></header>`;
+/* dazu: auf den Tagesseiten, macht den Kopf knapp; die Reise steht vorn, das Tier spricht darunter */
+const kopf = (titel, text = "", zurueck = null, ueber = "", dazu = null) => `<header class="kopf${dazu === null ? "" : " knapp"}"><div class="breite">${zurueckLink(zurueck)}${ueber ? `<p class="ueber">${h(ueber)}</p>` : ""}<h1>${h(titel)}</h1>${text ? `<p>${h(text)}</p>` : ""}${dazu || ""}</div></header>`;
 /* Persönliche Begrüßung auf der Startseite: bei jedem Besuch anders, nach der Uhr des Geräts, dem Tier, dem Ort und dem, was gerade läuft. Antippen bringt je Besuch drei weitere Sprüche, höchstens acht am Tag: So entdeckt man bis zum Ende der Reise fast alle, kann sie aber nicht durchblättern.
    Gemerkt wird: n = wievielter, t = wann, g = Gruß, s = Spruch, w = vorgestelltes Tier, tipp = Tipps in diesem Besuch, tag = [Tag, Tipps an diesem Tag], alt = zuletzt gezeigte */
 function spruchNeu(getippt) {
@@ -575,9 +576,11 @@ function spruchNeu(getippt) {
   const heute = heimDatum(); v.tipp = getippt ? (v.tipp || 0) + 1 : 0; if (v.tag?.[0] !== heute) v.tag = [heute, 0]; if (getippt) v.tag[1]++; if (!getippt || !v.g) { const h = new Date().getHours(), G = S.gruesse, l = [...(h >= 5 && h < 11 ? G.morgen : h >= 11 && h < 18 ? G.tag : h >= 18 && h < 23 ? G.abend : G.nacht), ...(h >= 5 && h < 23 ? G.immer : [])].filter(x => x !== v.g); v.g = l[Math.floor(Math.random() * l.length)]; v.t = Date.now(); }
   speicher.setz("spruch", v); return v;
 }
+/* Drei Punkte wie beim Schreiben im Chat: So viele Sprüche hat das Tier noch auf Lager, verbrauchte sind grau */
+const spruchRest = v => Math.max(0, Math.min(3 - (v.tipp || 0), v.tag?.[0] === heimDatum() ? 8 - v.tag[1] : 8)), punkteRest = v => { const n = spruchRest(v); return `<i class="punkte" aria-hidden="true">${[1, 2, 3].map(k => `<u${k > n ? ' class="weg"' : ""}></u>`).join("")}</i>`; };
 function begruessung() {
   if (!gast || !I.sprueche) return ""; let v = speicher.lies("spruch"); if (!v?.g || Math.abs(Date.now() - v.t) > 20 * MIN || (TIERE[gast.a] && v.w !== gast.a)) v = spruchNeu(); const T = TIERE[gast.a];
-  return `<button type="button" class="gruss" data-spruch>${T ? `<span class="bild">${tierBild(gast.a)}<i>${h(T[0].replace("Meeress", "S"))}</i></span>` : ""}<span class="worte"><b>${h(v.g.replace("{n}", gast.n))}</b><small>${h(v.s)}</small></span></button>`;
+  return `<button type="button" class="gruss" data-spruch><span class="blase"><b>${h(v.g.replace("{n}", gast.n))}</b>${punkteRest(v)}<span class="satz">${h(v.s)}</span><svg class="zipfel" viewBox="0 0 16 18" aria-hidden="true"><path d="M0 1C3 8 8 12 16 13 10 18 3 17 0 14z"/></svg></span>${T ? tierBild(gast.a) : ""}</button>`;
 }
 const huepfen = () => { const t = $(".gruss .tier"); if (t && !ohneBewegung()) t.animate({ transform: ["none", "translateY(-9px) rotate(-7deg)", "none", "translateY(-3px) rotate(3deg)", "none"] }, { duration: 560, easing: "ease-out" }); };
 const leiste = (d, heute) => `<nav class="tage" aria-label="Tage">${I.tage.map(t => { const x = new Date(zeitMs(t.d)); return `<a href="#/heute/${t.d}" style="${farbe(t.ort)}"${t.d === d ? ' aria-current="date"' : ""}${t.d === heute ? ' class="heute"' : ""}>${TAG[x.getUTCDay()]}<b>${x.getUTCDate()}</b></a>`; }).join("")}</nav>`;
@@ -761,7 +764,10 @@ addEventListener("click", e => {
   if (l) { if ("zurueck" in l.dataset) { e.preventDefault(); richtung = "zurueck"; return history.back(); } richtung = wohin(l); hoch = l.classList.contains("zurueck"); history.replaceState({ ...history.state, y: scrollY, auf: [...document.querySelectorAll("details")].map(d => d.open) }, ""); return; }
   const b = e.target.closest("button"); if (!b) return;
   if ("zuklappen" in b.dataset) { const d = b.closest("details"); if (d.getBoundingClientRect().top < 0) d.scrollIntoView(); klappen(d, false); d.querySelector("summary").focus({ preventScroll: true }); return; }
-  if ("spruch" in b.dataset) { const v = speicher.lies("spruch") || {}, W = b.querySelector("small"), genug = v.tipp >= 3 || (v.tag?.[0] === heimDatum() && v.tag[1] >= 8), satz = genug ? "Genug geplaudert! Später verrate ich dir mehr." : spruchNeu(true).s; if (W.textContent === satz) return huepfen(); W.textContent = satz; if (!ohneBewegung()) W.animate({ opacity: [0, 1], transform: ["translateY(6px)", "none"] }, { duration: 320, easing: "ease-out" }); return huepfen(); }
+  if ("spruch" in b.dataset) {
+    let v = speicher.lies("spruch") || {}; const W = b.querySelector(".satz"), satz = spruchRest(v) ? (v = spruchNeu(true)).s : "Genug geplaudert! Später verrate ich dir mehr."; if (W.textContent === satz) return huepfen();
+    W.textContent = satz; b.querySelector(".punkte").outerHTML = punkteRest(v); if (!ohneBewegung()) W.animate({ opacity: [0, 1] }, { duration: 420, easing: "ease-out" }); return huepfen();
+  }
   if (b.dataset.daumen) return daumenKlick(b);
   if (b.dataset.gross) grossZeigen(b.dataset.gross);
   if ("zu" in b.dataset) b.closest("dialog").close();
