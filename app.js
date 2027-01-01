@@ -422,6 +422,7 @@ function landkarte() {
   return `<svg class="landkarte" viewBox="0 0 ${W} ${H.toFixed(0)}" role="img" aria-label="Vereinfachte Karte der Route">
     ${K.land.map(p => `<path d="${weich(p)}" fill="var(--land)"/>`).join("")}
     <g id="nacht" opacity="0"><rect width="${W}" height="${H.toFixed(0)}" fill="#010910" opacity=".5"/>${funkeln.map(([a, b], i) => `<circle cx="${a}" cy="${b}" r="${i % 3 ? 2 : 3}" fill="#fff" opacity="${i % 2 ? .5 : .85}"/>`).join("")}<path d="M112 536a30 30 0 1 0 32 40a24 24 0 0 1-32-40z" fill="#ffe9a8"/></g>
+    <g id="anreise" hidden></g>
     ${K.beschriftung.map(([t, a, b]) => `<text x="${X(a)}" y="${Y(b)}" text-anchor="middle" font-size="21" fill="var(--auf-panel2)" style="font-weight:500">${h(t)}</text>`).join("")}
     ${K.ziele.map(([t, a, b]) => `<circle cx="${X(a)}" cy="${Y(b)}" r="4" fill="var(--auf-panel2)"/><text x="${+X(a) + 10}" y="${+Y(b) + 7}" font-size="20" fill="var(--auf-panel2)" style="font-weight:500">${h(t)}</text>`).join("")}
     ${K.route.map((p, i) => `<path d="${kurve(p)}" fill="none" stroke="var(--panel2)" stroke-width="9"/><path class="etappenweg" d="${kurve(p)}" fill="none" stroke="var(--o-${i + 2})" stroke-width="5" stroke-linecap="round"/>`).join("")}
@@ -433,12 +434,27 @@ function landkarte() {
    Keine Ortung: Uhrzeit und Tagesplan (inhalt_karte.py). Selbst eingetragene Punkte gehen vor, abgesagte fallen weg. */
 let planAenderung = () => ({ aus: [], eigene: [] });                                   // jede App setzt hier ihren Weg zu den Änderungen ein
 const minuten = z => { const m = /^(\d\d):(\d\d)$/.exec(z || ""); return m ? +m[1] * 60 + +m[2] : -1; };
-function lage(ms = jetzt()) {
+/* Solange das Symbol außerhalb der Karte wäre (Anreise, Heimreise, zu Hause), bekommt die Karte oben einen Streifen mit den Halten. Das Symbol steht dort am Halt oder wandert mit */
+const HALT_X = [70, 238, 690], HALT_Y = -74;
+function anreise(l, ms) {
+  const A = I.karte.anreise, d = datum(ms), m = ms % TAGMS / MIN, draussen = d < I.tage[0].d || d > I.tage.at(-1).d, amRand = l && l.p[0] === I.karte.rand[0] && l.p[1] === I.karte.rand[1]; if (!A || !l) return null;
+  const s = draussen ? [0, 0, 0] : A.stuecke[d]?.filter(([ab]) => m >= ab).at(-1); if (!s || s[1] === null || (d === I.tage.at(-1).d && !amRand)) return null;
+  const [, a, b] = s, teil = a === b ? 0 : l.teil ?? lage(ms, true)?.teil ?? .5; return { a, b, x: HALT_X[a] + (HALT_X[b] - HALT_X[a]) * teil, faehrt: a !== b, zurueck: d >= I.tage.at(-1).d, daheim: draussen };
+}
+function anreiseZeichnen(w) {
+  const G = $("#anreise"), V = $(".landkarte"), [, , W, H] = V.getAttribute("viewBox").split(" ").map(Number), hoch = V.dataset.h ||= H, box = w ? `0 -140 ${W} ${+hoch + 140}` : `0 0 ${W} ${hoch}`;
+  if (V.getAttribute("viewBox") !== box) V.setAttribute("viewBox", box); G.toggleAttribute("hidden", !w); if (!w) return;
+  const start = HALT_X[w.zurueck ? 2 : 0], halt = (t, i) => { const an = !w.faehrt && i === w.a; return `<circle cx="${HALT_X[i]}" cy="${HALT_Y}" r="${an ? 11 : 8}" class="${an ? "an" : ""}"/><text x="${HALT_X[i]}" y="${HALT_Y + 46}" text-anchor="middle" font-size="27" class="${an ? "an" : ""}">${h(!i && w.daheim ? "Zuhause" : t)}</text>`; };
+  const html = `<defs><linearGradient id="anreise-himmel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#17505f"/><stop offset=".6" stop-color="#124452"/><stop offset="1" stop-color="#124452" stop-opacity="0"/></linearGradient><radialGradient id="anreise-schein"><stop offset="0" stop-color="#ffe6a8" stop-opacity=".55"/><stop offset="1" stop-color="#ffe6a8" stop-opacity="0"/></radialGradient></defs><rect y="-140" width="${W}" height="222" fill="url(#anreise-himmel)"/>
+    <path d="M${HALT_X[0]} ${HALT_Y}H${HALT_X[2]}" class="offen"/><path d="M${start} ${HALT_Y}H${w.x.toFixed(1)}" class="weg"/>${I.karte.anreise.halte.map(halt).join("")}<circle cx="${w.x.toFixed(1)}" cy="${w.faehrt ? HALT_Y : HALT_Y - 26}" r="54" fill="url(#anreise-schein)" class="schein"/>`;
+  if (G.dataset.ist !== html) { G.dataset.ist = html; G.innerHTML = html; }
+}
+function lage(ms = jetzt(), nurPlan = false) {
   const K = I.karte, d = datum(ms), m = Math.floor(ms % TAGMS / MIN), n = I.tage.findIndex(t => t.d === d), tag = I.tage[n];
   if (!tag) { const vor = Math.round((zeitMs(I.tage[0].d) - zeitMs(d)) / TAGMS); return vor < 0 ? { art: "haus", text: "Wieder zu Hause", p: K.rand } : vor <= 3 ? { art: "koffer", text: vor === 1 ? "Die Koffer werden gepackt" : "Die Koffer stehen bereit", p: K.rand } : null; }
   const heimflug = n === I.tage.length - 1 && !new URLSearchParams(location.search).has("zeit") && Date.now() > Date.parse(I.meta.zone_bis), liste = n === I.tage.length - 1 && !heimflug && m < 630 ? K.morgen : K.leben[d];
   const [alt, neu, wechsel] = K.heim[d], heim = m < wechsel ? alt : neu, A = planAenderung(d), eigen = A.eigene.filter(([z]) => m >= minuten(z) && m < minuten(z) + 90).at(-1);
-  if (eigen) return { art: "eigen", text: eigen[1], p: heim, plan: true };
+  if (eigen && !nurPlan) return { art: "eigen", text: eigen[1], p: heim, plan: true };
   const e = liste.find(([v, b]) => m >= v && m < b && !A.aus.some(z => Math.abs(minuten(z) - v) <= 20));
   if (e) {
     const [v, b, art, text, pts, a, z] = e, flugHin = n === 0 && b === 1440, noch = flugHin ? 1080 - m + 490 : b - m, dauer = flugHin || (n === 1 && v === 0 && art === "flug") ? 1080 - K.leben[I.tage[0].d].at(-1)[0] + 490 : b - v;      // der Hinflug geht über Mitternacht
@@ -450,9 +466,10 @@ function lage(ms = jetzt()) {
 const nochText = m => m >= 90 ? `noch etwa ${Math.round(m / 60)} Stunden` : `noch etwa ${Math.max(5, Math.round(m / 5) * 5)} Minuten`;
 function karteLeben() {
   const G = $("#leben"); if (!G) return; const ms = jetzt(), l = lage(ms), K = I.karte, Z = $("#lage"), { x, y } = kartenMass(), d = datum(ms), erster = I.tage[0].d, letzter = I.tage.at(-1).d;
-  G.toggleAttribute("hidden", !l); G.onclick ||= () => { getippt("bild"); spruchZeigen(); };      // eigener Empfänger: Tippen auf Gezeichnetes meldet das iPhone sonst nicht
+  if (!l) anreiseZeichnen(null); G.toggleAttribute("hidden", !l); G.onclick ||= () => { getippt("bild"); spruchZeigen(); };      // eigener Empfänger: Tippen auf Gezeichnetes meldet das iPhone sonst nicht
    if (Z) Z.hidden = !l; if (!l) return;
-  G.style.transform = `translate(${x(l.p[0]).toFixed(1)}px,${y(l.p[1]).toFixed(1)}px)`; const bild = l.art === "eigen" ? "📍" : K.arten[l.art]?.[0] || "", T = G.querySelector(".zeichen"); if (T.textContent !== bild) T.textContent = bild;
+  const w = anreise(l, ms); anreiseZeichnen(w); G.classList.toggle("amweg", !!w); G.dataset.richtung = w?.faehrt && l.art === "flug" ? (w.b > w.a ? "hin" : "her") : "";
+  G.style.transform = w ? `translate(${w.x.toFixed(1)}px,${w.faehrt ? HALT_Y : HALT_Y - 30}px)` : `translate(${x(l.p[0]).toFixed(1)}px,${y(l.p[1]).toFixed(1)}px)`; const bild = l.art === "eigen" ? "📍" : K.arten[l.art]?.[0] || "", T = G.querySelector(".zeichen"); if (T.textContent !== bild) T.textContent = bild;
   G.dataset.art = l.art; G.classList.toggle("nurpunkt", !bild); G.classList.toggle("faehrt", !!l.faehrt);
   const thai = thaiMs(ms), t = thai % TAGMS / MIN, [auf, unter] = (K.sonne[datum(thai)] || ["06:41", "18:24"]).map(minuten), hell = Math.min(1, Math.max(0, Math.min((t - auf + 25) / 50, (unter + 25 - t) / 50))), reise = d >= erster && d <= letzter;
   document.querySelectorAll(".ortname").forEach(t => {                                  // der Name weicht dem Symbol aus
@@ -490,7 +507,7 @@ function seiteRoute() {
       <ul class="liste">${I.tage.filter(t => t.ort === o.id).map(zeile).join("")}</ul><p class="fuss">${verweis("Tipps für " + o.name, "#/orte/" + o.id)}${f ? verweis(`Weiter nach ${f.nach}`, "#/fahrten/" + f.id) : ""}</p></section>`;
   };
   return `${kopf("Überblick", "Wo seid ihr wann, und wo schlaft ihr?")}${baender()}<main class="breite">
-    <div style="height:18px"></div>${landkarte()}${lageZeile()}<p class="klein leise" style="margin-top:8px">Vereinfacht gezeichnet. Ein Tipp auf einen Ort öffnet die Tipps dazu. Auch das runde Symbol lässt sich antippen.</p>
+    <div style="height:18px"></div>${landkarte()}${lageZeile()}<p class="klein leise" style="margin-top:8px">Vereinfacht gezeichnet. Ein Tipp auf einen Ort öffnet die Tipps dazu. Auch das Symbol lässt sich antippen.</p>
     <section class="etappe" style="--b:var(--o-0)"><h2><span class="band"></span>Anreise</h2><ul class="liste">${I.tage.filter(t => !t.ort).map(zeile).join("")}</ul></section>${I.orte.map(etappe).join("")}</main>`;
 }
 /* Sterne nach Zahl der Quellen, Gegenstimmen abgezogen: drei ab zehn, zwei ab sechs, einer ab drei */
