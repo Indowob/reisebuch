@@ -130,6 +130,11 @@ function mitUebergang(zeichnen, alt = "") {
   document.documentElement.dataset.weg = r; const u = document.startViewTransition(einmal); u.ready.catch(() => { }); u.finished.catch(() => { });
   setTimeout(() => { if (!gemalt) { u.skipTransition(); einmal(); } }, 250);                 // die Seite erscheint auch dann, wenn das Gerät gerade nichts bewegt
 }
+/* Offenes Fenster (großes Foto, Beschriften …): Ein Finger darf nicht die Seite dahinter verschieben. Erlaubt bleiben zwei Finger, ein vergrößertes Bild, Videoregler und Fenster, die selbst länger sind als der Bildschirm */
+document.addEventListener("touchmove", e => {
+  const D = document.querySelector("dialog[open]"); if (!D || e.touches.length > 1 || visualViewport?.scale > 1.05 || !e.cancelable) return; const in_ = e.target.closest?.("dialog[open]");
+  if (in_ && (e.target.closest("video, input, textarea, select") || in_.scrollHeight > in_.clientHeight + 1)) return; e.preventDefault();
+}, { passive: false });
 document.addEventListener("touchstart", () => { }, { passive: true });                  // sonst zeigt das iPhone gedrückte Zeilen nicht an
 /* ---------- Reisefieber ----------
    Jeder Reisetag, an dem jemand die Familien-App öffnet, bringt den Balken weiter, egal ob die Tage aufeinander folgen. Gezählt wird nach der Uhr zu Hause.
@@ -632,17 +637,24 @@ const SPOT = '<svg class="licht" viewBox="0 0 104 88" aria-hidden="true"><defs><
 function lageKarte() {
   const l = lage(); if (!l) return uhrzeile(); const bild = l.art === "eigen" ? "📍" : I.karte.arten[l.art]?.[0] || "📍", seite = `<span class="dreht">${Array.from({ length: 13 }, (_, k) => `<i style="transform:translateZ(${((k - 6) * .4).toFixed(1)}px)">${bild}</i>`).join("")}</span>`;
   const fest = s => s.replace(/ /g, "\u00a0"), zeile = [l.noch ? fest(nochText(l.noch).replace("etwa ", "").replace("Minuten", "Min.").replace("Stunden", "Std.")) : "", l.dazu || "", fest(`Thailand ${uhr(thaiMs())} Uhr`)].filter(Boolean).map(h).join(" · ");          // umgebrochen wird nur zwischen den Angaben
-  return `<a class="gerade" href="#/reise" data-bild="${bild}"><span class="szene" aria-hidden="true">${SPOT}${seite}${seite}</span><span class="worte"><small class="live">${l.plan ? "Laut Plan gerade" : "Gerade"}</small><b>${h(l.text)}</b><small>${zeile}</small>${l.plan && l.teil >= 0 ? `<span class="fortschritt" aria-hidden="true"><i style="width:${Math.max(3, l.teil * 100).toFixed(1)}%"></i></span>` : ""}</span></a>`;
+  return `<a class="gerade" href="#/reise" data-bild="${bild}" data-dreht="${drehArt(l.art)}"><span class="szene" aria-hidden="true">${SPOT}${seite}${seite}</span><span class="worte"><small class="live">${l.plan ? "Laut Plan gerade" : "Gerade"}</small><b>${h(l.text)}</b><small>${zeile}</small>${l.plan && l.teil >= 0 ? `<span class="fortschritt" aria-hidden="true"><i style="width:${Math.max(3, l.teil * 100).toFixed(1)}%"></i></span>` : ""}</span></a>`;
 }
-/* Die Drehung läuft Bild für Bild wie Flamme und Punkte, vorn und hinten ruhiger. Ein flaches Symbol wäre genau von der Seite unsichtbar:
-   Es wird darum nie schmaler als ein Sechstel, Vorder- und Rückseite gehen an der schmalsten Stelle weich ineinander über */
+/* Die Drehung läuft Bild für Bild wie Flamme und Punkte. Die Symbole sind flache Bilder, darum bewegt sich jedes so, wie es seine Form verträgt:
+   voll   von der Seite gesehen (Boot, Roller, Koffer …): ganz herum. Genau von der Seite nie schmaler als ein Sechstel
+   rund   Baum und Nadel: ganz herum, aber die Breite bleibt
+   wiegt  alles andere (Tasse mit Henkel, Gesichter, Taxi mit Schrift, Bild …): dreht sich nur sanft hin und her und behält so seine Form */
+const DREHT = { rund: ["baum", "eigen", ""], voll: ["boot", "schiff", "roller", "wandern", "bueffel", "koffer", "bummeln"] }, drehArt = art => DREHT.rund.includes(art) ? "rund" : DREHT.voll.includes(art) ? "voll" : "wiegt";
+const drehStellung = (art, t) => {                                                      // [Winkel vorn, Winkel hinten, Deckkraft vorn, Deckkraft hinten]
+  const weich = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }; if (art === "wiegt") return [30 * Math.sin(t / 5000 * Math.PI), 0, 1, 0];
+  const w = t / 7000 * Math.PI, d = w - .3 * Math.sin(2 * w), c = Math.cos(d), k = art === "rund" ? .93 : .167, phi = Math.acos(Math.min(1, Math.sqrt(c * c + k * k * (1 - c * c)))) * 180 / Math.PI * (Math.sin(d) < 0 ? -1 : 1);
+  return art === "rund" ? [phi, 180 - phi, weich((c + .55) / .6), weich((.55 - c) / .6)] : [phi, 180 - phi, weich(1 + c / .16), weich(1 - c / .16)];      // beim Überblenden ist immer eine Seite ganz deckend
+};
 let drehtZuletzt = -1e9;
 function drehenAn() {
-  if (ohneBewegung() || performance.now() - drehtZuletzt < 1500) return; const weich = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+  if (ohneBewegung() || performance.now() - drehtZuletzt < 1500) return;
   const bild = t => {
-    const [v, r] = document.querySelectorAll(".gerade .dreht"); if (!r) { drehtZuletzt = -1e9; return; } drehtZuletzt = performance.now();
-    const w = t / 7000 * Math.PI, d = w - .3 * Math.sin(2 * w), c = Math.cos(d), phi = Math.acos(Math.min(1, Math.sqrt(c * c + .028 * (1 - c * c)))) * 180 / Math.PI * (Math.sin(d) < 0 ? -1 : 1);
-    [[v, phi, weich(1 + c / .16)], [r, 180 - phi, weich(1 - c / .16)]].forEach(([s, grad, da]) => { s.style.transform = `rotateY(${grad.toFixed(2)}deg)`; if (s.da === da) return; s.da = da; s.style.visibility = da ? "visible" : "hidden"; for (const x of s.children) x.style.opacity = da; });
+    const [v, r] = document.querySelectorAll(".gerade .dreht"); if (!r) { drehtZuletzt = -1e9; return; } drehtZuletzt = performance.now(); const [a, b, x, y] = drehStellung(v.closest(".gerade").dataset.dreht, t);
+    [[v, a, x], [r, b, y]].forEach(([s, grad, da]) => { s.style.transform = `rotateY(${grad.toFixed(2)}deg)`; if (s.da === da) return; s.da = da; s.style.visibility = da ? "visible" : "hidden"; for (const i of s.children) i.style.opacity = da; });
     requestAnimationFrame(bild);
   };
   drehtZuletzt = performance.now(); requestAnimationFrame(bild);
@@ -778,6 +790,7 @@ function zeigen(ev) {
   hoch = false; mitUebergang(() => malen(ev, war), ev && new URL(ev.oldURL).hash);
 }
 function malen(ev, war) {
+  wunschMerkenWennDa();
   const [, s = "heute", arg] = (location.hash || "#/heute").split("/"), seite = SEITEN[s] ? s : "heute"; gezeichnet = datum(jetzt()) + heimDatum();
   if (seite !== "fotos" || ev) neuDa = new Set(); if (seite === "fotos") { ungesehen().forEach(f => neuDa.add(f.i)); alsGesehen(); } const neu = ungesehen().length;
   document.body.innerHTML = `${SEITEN[seite](arg)}<nav class="leiste" aria-label="Bereiche"><div>${WEGE.map(([id, t]) => `<a href="#/${id}"${id === seite || (id === "heute" && seite === "fieber") ? ' aria-current="page"' : ""}${id === "fotos" && neu ? ` aria-label="${h(t)}, ${neu} neu"` : ""}><span class="sym"><svg viewBox="0 0 24 24" aria-hidden="true">${SYM[id]}</svg>${id === "fotos" && neu ? `<i>${neu > 99 ? "99+" : neu}</i>` : ""}</span>${h(t)}</a>`).join("")}</div></nav>`;
@@ -785,9 +798,18 @@ function malen(ev, war) {
   if (ev) scrollTo(0, war?.y || 0);
   const t = $(".tage [aria-current]"); if (t) t.parentElement.scrollLeft = t.offsetLeft - t.parentElement.clientWidth / 2 + 25;
   if (seite === "heute") { punkteAn(); drehenAn(); setTimeout(() => feiern().catch(() => { }), 700); }
-  document.querySelectorAll("img[data-foto]").forEach(i => waechter ? waechter.observe(i) : fotoLaden(i));
+  document.querySelectorAll("img[data-foto]").forEach(i => waechter ? waechter.observe(i) : fotoLaden(i)); wunschErfuellen();
 }
+let wunsch = null;
 function zahlNeu() { const n = ungesehen().length, i = $(".leiste .sym i"); if (i) { const k = i.closest("a"); if (n) { i.textContent = n > 99 ? "99+" : n; k.setAttribute("aria-label", `Fotos & Videos, ${n} neu`); } else { i.remove(); k.removeAttribute("aria-label"); } } }     // nach dem Ansehen eines einzelnen Bildes
+/* Sprung aus einer Mitteilung: „#/heute/<Tag>/<Foto>“ öffnet das Foto groß über seinem Tag, „#/fotos/<Foto>“ zeigt die Fotoseite an dieser Stelle.
+   Das neue Foto ist beim Öffnen oft noch nicht geladen: Der Wunsch bleibt bis zu 20 Sekunden offen und wird erfüllt, sobald es da ist */
+function wunschMerken() { const [, s, a, b] = location.hash.split("/"), id = s === "heute" ? b : s === "fotos" ? a : ""; wunsch = id ? { id, gross: s === "heute", bis: Date.now() + 20000 } : null; if (id) history.replaceState(history.state, "", `${location.search}#/${s}${s === "heute" && a ? "/" + a : ""}`); }
+const wunschMerkenWennDa = () => { if (/^#\/(heute\/[^/]+|fotos)\/f[a-z0-9]+$/.test(location.hash)) wunschMerken(); };
+function wunschErfuellen() {
+  if (!wunsch) return; if (Date.now() > wunsch.bis) { wunsch = null; return; } if (!T.fotos.some(f => f.i === wunsch.id)) return; const { id, gross } = wunsch; wunsch = null;
+  setTimeout(() => { const K = document.querySelector(`button[data-gross="${CSS.escape(id)}"]`); K?.closest("figure")?.scrollIntoView({ block: "center" }); if (gross) grossZeigen(id); else K?.animate?.({ transform: ["none", "scale(1.05)", "none"] }, { duration: 620, delay: 250, easing: "ease-in-out" }); }, 60);
+}
 function neuZeichnen() {
   const y = scrollY, offen = [...document.querySelectorAll("details")].map(d => d.open); zeigen();
   document.querySelectorAll("details").forEach((d, i) => { d.open = !!offen[i]; }); scrollTo(0, y);
