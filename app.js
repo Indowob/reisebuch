@@ -102,7 +102,7 @@ function flamme(C) {
 }
 const mitBild = s => h(s).replace(/^(\p{Extended_Pictographic}\S*) /u, '<i class="davor">$1</i>');
 const flammenAn = () => document.querySelectorAll("canvas.flamme:not([data-an])").forEach(c => { c.dataset.an = ""; flamme(c); });
-const flammenBalken = (f, gross = "") => `<div class="glut${gross}"><canvas class="flamme" data-anteil="${(f / I.tage.length).toFixed(4)}" role="img" aria-label="${f} von ${I.tage.length} Tagen"></canvas><div class="marken">${I.fieber.abzeichen.map(([n, bild, name]) => `<span class="${f >= n ? "da" : "zu"}" style="left:${(n / I.tage.length * 100).toFixed(2)}%" title="${h(name)}"><i>${f >= n ? bild : SCHLOSS}</i></span>`).join("")}</div></div>`;
+const flammenBalken = (f, gross = "") => `<div class="glut${gross}"><canvas class="flamme" data-anteil="${(f / I.tage.length).toFixed(4)}" role="img" aria-label="${f} von ${I.tage.length} Tagen"></canvas><div class="marken">${I.fieber.abzeichen.map(([n, bild, name]) => `<span class="${f >= n ? "da" : "zu"}${f === n ? " neu" : ""}" style="left:${(n / I.tage.length * 100).toFixed(2)}%" title="${f >= n ? h(name) : "Noch geheim"}"><i>${f >= n ? bild : SCHLOSS}</i></span>`).join("")}</div></div>`;
 const SCHLOSS = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.500" width="14" height="10" rx="2.200"/><path d="M8 10.500V7.500a4 4 0 0 1 8 0v3"/></svg>';
 /* Aufklappen und Zuklappen gleitet, statt zu springen */
 function klappen(d, auf) {
