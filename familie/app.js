@@ -601,22 +601,24 @@ function spruchNeu(getippt) {
   const heute = heimDatum(); v.tipp = getippt ? (v.tipp || 0) + 1 : 0; if (v.tag?.[0] !== heute) v.tag = [heute, 0]; if (getippt) v.tag[1]++; if (!getippt || !v.g) { const h = new Date().getHours(), G = S.gruesse, l = [...(h >= 5 && h < 11 ? G.morgen : h >= 11 && h < 18 ? G.tag : h >= 18 && h < 23 ? G.abend : G.nacht), ...(h >= 5 && h < 23 ? G.immer : [])].filter(x => x !== v.g); v.g = l[Math.floor(Math.random() * l.length)]; v.t = Date.now(); }
   speicher.setz("spruch", v); return v;
 }
-/* Punkte wie beim Schreiben im Chat: So viele Sprüche hat das Tier noch auf Lager, verbrauchte sind grau, sind alle weg, verschwinden sie.
+/* Punkte wie beim Schreiben im Chat: Das Tier hat noch etwas zu sagen. Sie sind immer da und blinken immer, fehlende Punkte hält man für einen Fehler.
+   Ist der Vorrat für diesen Besuch oder für heute erzählt, sagt das Tier es beim Antippen selbst.
    Sie leuchten langsam nacheinander auf. Gezeichnet wird Bild für Bild wie die Flamme, nicht per CSS: So bleiben sie nach Wischen oder App-Wechsel nicht stehen */
-const spruchRest = v => Math.max(0, Math.min(3 - (v.tipp || 0), v.tag?.[0] === heimDatum() ? 8 - v.tag[1] : 8)), punkteRest = v => { const n = spruchRest(v); return `<i class="punkte" aria-hidden="true">${n ? [1, 2, 3].map(k => `<u${k > n ? ' class="weg"' : ""}></u>`).join("") : ""}</i>`; };
+const spruchRest = v => Math.max(0, Math.min(3 - (v.tipp || 0), v.tag?.[0] === heimDatum() ? 8 - v.tag[1] : 8)), PUNKTE = '<i class="punkte" aria-hidden="true"><u></u><u></u><u></u></i>';
+const pause = (v, alt) => { const P = I.sprueche.pause, l = (v.tag?.[0] === heimDatum() && v.tag[1] >= 8 ? P.morgen : P.spaeter).filter(x => x !== alt); return l[Math.floor(Math.random() * l.length)]; };
 let punkteZuletzt = -1e9;                                  // noch nie, auch in den ersten Sekunden nach dem Öffnen
 function punkteAn() {
   if (ohneBewegung() || performance.now() - punkteZuletzt < 1500) return;              // läuft schon
   const weich = x => x * x * (3 - 2 * x), bild = t => {
     const P = $(".punkte"); if (!P) { punkteZuletzt = -1e9; return; } punkteZuletzt = performance.now();
-    [...P.children].forEach((u, k) => { if (u.className) return; const x = ((t / 3300 - k / 6) % 1 + 1) % 1, v = x < .22 ? weich(x / .22) : x < .34 ? 1 : x < .62 ? weich((.62 - x) / .28) : 0; u.style.opacity = (.25 + .75 * v).toFixed(3); u.style.transform = `scale(${(.82 + .36 * v).toFixed(3)})`; });
+    [...P.children].forEach((u, k) => { const x = ((t / 3300 - k / 6) % 1 + 1) % 1, v = x < .22 ? weich(x / .22) : x < .34 ? 1 : x < .62 ? weich((.62 - x) / .28) : 0; u.style.opacity = (.25 + .75 * v).toFixed(3); u.style.transform = `scale(${(.82 + .36 * v).toFixed(3)})`; });
     requestAnimationFrame(bild);
   };
   punkteZuletzt = performance.now(); requestAnimationFrame(bild);
 }
 function begruessung() {
   if (!gast || !I.sprueche) return ""; let v = speicher.lies("spruch"); if (!v?.g || Math.abs(Date.now() - v.t) > 20 * MIN || (TIERE[gast.a] && v.w !== gast.a)) v = spruchNeu(); const T = TIERE[gast.a];
-  return `<button type="button" class="gruss" data-spruch><span class="blase"><b>${h(v.g.replace("{n}", gast.n))}</b>${punkteRest(v)}<span class="satz">${h(v.s)}</span><svg class="zipfel" viewBox="0 0 16 18" aria-hidden="true"><path d="M0 1C3 8 8 12 16 13 10 18 3 17 0 14z"/></svg></span>${T ? tierBild(gast.a) : ""}</button>`;
+  return `<button type="button" class="gruss" data-spruch><span class="blase"><b>${h(v.g.replace("{n}", gast.n))}</b>${PUNKTE}<span class="satz">${h(v.s)}</span><svg class="zipfel" viewBox="0 0 16 18" aria-hidden="true"><path d="M0 1C3 8 8 12 16 13 10 18 3 17 0 14z"/></svg></span>${T ? tierBild(gast.a) : ""}</button>`;
 }
 const huepfen = () => { const t = $(".gruss .tier"); if (t && !ohneBewegung()) t.animate({ transform: ["none", "translateY(-9px) rotate(-7deg)", "none", "translateY(-3px) rotate(3deg)", "none"] }, { duration: 560, easing: "ease-out" }); };
 const leiste = (d, heute) => `<nav class="tage" aria-label="Tage">${I.tage.map(t => { const x = new Date(zeitMs(t.d)); return `<a href="#/heute/${t.d}" style="${farbe(t.ort)}"${t.d === d ? ' aria-current="date"' : ""}${t.d === heute ? ' class="heute"' : ""}>${TAG[x.getUTCDay()]}<b>${x.getUTCDate()}</b></a>`; }).join("")}</nav>`;
@@ -838,8 +840,8 @@ addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   if ("zuklappen" in b.dataset) { const d = b.closest("details"); if (d.getBoundingClientRect().top < 0) d.scrollIntoView(); klappen(d, false); d.querySelector("summary").focus({ preventScroll: true }); return; }
   if ("spruch" in b.dataset) {
-    let v = speicher.lies("spruch") || {}; const W = b.querySelector(".satz"), satz = spruchRest(v) ? (v = spruchNeu(true)).s : "Genug geplaudert! Später verrate ich dir mehr."; if (W.textContent === satz) return huepfen();
-    W.textContent = satz; b.querySelector(".punkte").outerHTML = punkteRest(v); if (!ohneBewegung()) W.animate({ opacity: [0, 1] }, { duration: 420, easing: "ease-out" }); return huepfen();
+    const v = speicher.lies("spruch") || {}, W = b.querySelector(".satz"), satz = spruchRest(v) ? spruchNeu(true).s : pause(v, W.textContent);
+    W.textContent = satz; if (!ohneBewegung()) W.animate({ opacity: [0, 1] }, { duration: 420, easing: "ease-out" }); return huepfen();
   }
   if (b.dataset.daumen) return daumenKlick(b);
   if (b.dataset.gross) grossZeigen(b.dataset.gross);
