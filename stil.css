@@ -560,7 +560,7 @@ details.planb{margin-top:13px}.fans{padding:0 14px}
 /* Beschriftung links höchstens gut ein Drittel: lange Wörter brechen um, statt die Angaben rechts zu quetschen */
 dl{grid-template-columns:fit-content(38%) minmax(0,1fr);gap:4px 14px}
 dt{line-height:1.55;hyphens:auto}
-.ausgabe label{margin-bottom:9px}
+.ausgabe label{margin-bottom:9px}.ausgabe .betrag label{margin:0}.betrag .wahl{padding-bottom:0}
 .nurton{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
 /* Gezeiten: flach, darunter nur, was nicht schon in der Kurve steht */
 .flut{margin-top:9px}
@@ -608,11 +608,15 @@ details.planb.buchung summary small{margin-top:1px;font:400 13.5px/1.4 var(--sch
 .wegnetz .not .zeig{stroke:var(--offen)}
 .koepfe{position:absolute;right:10px;top:10px;display:flex}.koepfe .tier{width:30px;height:30px;margin-left:-8px;box-shadow:0 0 0 2px var(--flaeche)}
 .vorschau{position:absolute;right:10px;top:10px;width:50px;height:38px;border-radius:10px;overflow:hidden;background:var(--linie)}.vorschau img{display:block;width:100%;height:100%;object-fit:cover}.vorschau img:not([src]){visibility:hidden}
-.geldzeile{display:flex;align-items:center;gap:12px;min-height:58px;margin-top:9px;padding:8px 15px;border:1px solid var(--rand);border-radius:18px 18px 0 0;background:var(--flaeche);color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent}.geldzeile>span{flex:1;min-width:0}.geldzeile strong{font:700 20px/1 var(--schmal);white-space:nowrap}
-:is(.wegnetz a,.geldzeile):active,:is(.wegnetz a,.geldzeile)[data-gedrueckt]{background:var(--druck)}
-.umrechner{border:1px solid var(--rand);border-top:0;border-radius:0 0 18px 18px;background:var(--flaeche)}
-.umrechner .rechner{grid-template-columns:minmax(0,1fr) 66px minmax(0,1fr);gap:0;align-items:center;padding:11px 15px 3px}.umrechner .rechner label{min-width:0;font-size:13px;color:var(--hell)}.umrechner .rechner label:last-child,.umrechner .rechner label:last-child input{text-align:right}
-.umrechner .rechner input{min-height:44px;height:44px;margin:0;padding:0;border:0;border-radius:0;background:none;font-size:31px}.umrechner .rechner input:focus{outline:none;box-shadow:inset 0 -2px 0 var(--link)}
-.umrechner .rechner>span{text-align:center;font-size:11.5px;line-height:1.3;color:var(--hell);white-space:nowrap}.umrechner .rechner svg{display:block;width:24px;height:24px;margin:0 auto 1px;fill:none;stroke:var(--link);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.schnellwahl{display:flex;gap:7px;padding:6px 15px 13px}.schnellwahl button{flex:1;min-width:0;min-height:40px;padding:0;border:0;border-radius:12px;background:var(--flaeche2);box-shadow:inset 0 0 0 1px var(--rand);color:var(--tinte);font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;cursor:pointer;-webkit-tap-highlight-color:transparent}.schnellwahl button:active{background:var(--druck)}
+/* Finanzen und Umrechner brauchen wir ständig: Finanzen ist die einzige farbige Fläche der Seite, der Umrechner hat sichtbare Felder */
+.geldzeile{display:flex;align-items:center;gap:12px;min-height:74px;margin-top:9px;padding:10px 14px 10px 15px;border-radius:20px;background:linear-gradient(100deg,var(--link),color-mix(in srgb,var(--link) 78%,#0b5f74));box-shadow:0 6px 18px -8px color-mix(in srgb,var(--link) 60%,transparent);color:var(--flaeche);text-decoration:none;-webkit-tap-highlight-color:transparent}
+.geldzeile>span{flex:1;min-width:0}.geldzeile b{font-size:23px}.geldzeile small{font-size:14px;color:inherit;opacity:.9;white-space:normal}.geldzeile strong{font:700 23px/1 var(--schmal);white-space:nowrap}
+.geldzeile .zeig{width:29px;height:29px;stroke:currentColor}.geldzeile::after{content:"";flex:none;width:9px;height:9px;margin-right:3px;border:solid currentColor;border-width:2.2px 2.2px 0 0;transform:rotate(45deg)}
+.wegnetz a:active,.wegnetz a[data-gedrueckt]{background:var(--druck)}.geldzeile:active,.geldzeile[data-gedrueckt]{opacity:.82}
+.umrechner{margin-top:9px;border:1px solid var(--rand);border-radius:20px;background:var(--flaeche)}
+.umkopf{display:flex;align-items:center;gap:11px;padding:12px 15px 0}.umkopf b{flex:1;font:700 20px/1.1 var(--schmal)}.umkopf small{font-size:13px;color:var(--hell);font-variant-numeric:tabular-nums}
+.umrechner .rechner{grid-template-columns:minmax(0,1fr) 34px minmax(0,1fr);gap:0;align-items:center;padding:9px 15px 3px}.umrechner .rechner>span{text-align:center;font:700 24px/1 var(--schmal);color:var(--hell)}
+.umrechner .rechner label{min-width:0;padding:6px 12px 0;border-radius:14px;background:var(--flaeche2);box-shadow:inset 0 0 0 1px var(--rand);font-size:13px;color:var(--hell)}.umrechner .rechner label:focus-within{box-shadow:inset 0 0 0 2px var(--link)}
+.umrechner .rechner input{height:42px;min-height:42px;margin:0;padding:0;border:0;border-radius:0;background:none;font-size:28px}.umrechner .rechner input:focus{outline:none}
+.schnellwahl{display:flex;gap:7px;padding:8px 15px 14px}.schnellwahl button{flex:1;min-width:0;min-height:42px;padding:0;border:0;border-radius:12px;background:color-mix(in srgb,var(--link) 13%,transparent);color:var(--link);font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;cursor:pointer;-webkit-tap-highlight-color:transparent}.schnellwahl button:active{background:var(--druck)}
 @media (min-width:900px){.wegnetz{grid-template-columns:repeat(3,1fr)}}
