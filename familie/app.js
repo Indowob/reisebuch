@@ -106,6 +106,34 @@ const speicher = {
 const ortVon = id => I.orte.find(o => o.id === id);
 const nummer = id => I.orte.findIndex(o => o.id === id) + 1;   // Farbe je Ort nach Reihenfolge
 const farbe = id => `--b:var(--o-${nummer(id)})`;
+/* Der Kopf schimmert in der Farbe des Ortes, um den es auf der Seite geht: der gezeigte Tag, die gezeigte Station, sonst dort, wo wir heute sind */
+function ortFaerben() {
+  const [, s, a] = location.hash.split("/"), tag = I.tage.find(t => t.d === a) || I.tage.find(t => t.d === datum(jetzt())), id = s === "orte" && ortVon(a) ? a : tag?.ort;
+  document.documentElement.style.setProperty("--ort", id ? `var(--o-${nummer(id)})` : "var(--wasser)");
+}
+/* Wetter am Ort, klein oben rechts auf der heutigen Seite. Open-Meteo braucht keine Anmeldung und bekommt nur die gerundeten Koordinaten des Ortes.
+   Höchstens alle 30 Minuten, nach drei Stunden ohne neue Angabe verschwindet das Zeichen lieber, als etwas Altes zu behaupten */
+const WOLKE = '<path d="M7.500 18.500h9.300a3.900 3.900 0 0 0 .5-7.770 5.600 5.600 0 0 0-10.700-1.300A4.600 4.600 0 0 0 7.500 18.500z"/>', WETTER = {
+  sonne: '<circle cx="12" cy="12" r="4.300"/><path d="M12 2.800v2.300M12 18.900v2.300M2.800 12h2.300M18.900 12h2.300M5.500 5.500l1.600 1.600M16.900 16.900l1.600 1.600M18.500 5.500l-1.600 1.600M7.100 16.900l-1.600 1.600"/>', mond: '<path d="M19.500 14.300A8 8 0 0 1 9.700 4.500a8 8 0 1 0 9.800 9.800z"/>',
+  heiter: '<path d="M8.300 6.200V4.400M3.900 8.100L2.600 6.800M12.700 8.100L14 6.800M4.700 12.800a4 4 0 0 1 6.600-4.200"/><path d="M8.700 19.500h8.300a3.500 3.500 0 0 0 .4-6.970 5 5 0 0 0-9.500-1.100A4.100 4.100 0 0 0 8.700 19.500z"/>', wolken: WOLKE, nebel: '<path d="M4 8.500h16M6.500 12.500h11M4 16.500h16"/>',
+  regen: '<g transform="translate(0 -3)">' + WOLKE + '</g><path d="M8.500 18.300l-1 2.400M12.500 18.300l-1 2.400M16.500 18.300l-1 2.400"/>', gewitter: '<g transform="translate(0 -3)">' + WOLKE + '</g><path d="M12.800 13.500l-2.600 4h3.300l-2 3.800"/>' };
+const wetterArt = (c, tag) => c === 0 ? tag ? ["sonne", "sonnig"] : ["mond", "klar"] : c <= 2 ? tag ? ["heiter", "leicht bewölkt"] : ["mond", "leicht bewölkt"] : c === 45 || c === 48 ? ["nebel", "neblig"] : c >= 95 ? ["gewitter", "Gewitter"] : c >= 51 && c <= 67 ? ["regen", c < 60 ? "Nieselregen" : "Regen"] : c >= 80 && c <= 82 ? ["regen", "Schauer"] : ["wolken", "bewölkt"];
+const wetterOrt = () => ortVon(I.tage.find(t => t.d === datum(jetzt()))?.ort);
+function wetterZeichen() {
+  const o = wetterOrt(), w = speicher.lies("wetter"); if (!o || w?.o !== o.id || !isFinite(w.g) || Math.abs(Date.now() - w.t) > 3 * STD) return "";
+  const [art, wort] = wetterArt(w.c, w.tag); return `<span class="ecke" role="img" aria-label="Wetter in ${h(o.name)} gerade: ${Math.round(w.g)} Grad, ${wort}"><svg viewBox="0 0 24 24" aria-hidden="true">${WETTER[art]}</svg>${Math.round(w.g)}°</span>`;
+}
+function wetterZeigen() { const K = $(".kopf[data-wetter]"); if (!K) return; const neu = ohneFehler(wetterZeichen); if (K.zeichen === neu) return; K.zeichen = neu; K.querySelector(".ecke")?.remove(); K.insertAdjacentHTML("beforeend", neu); }
+let wetterZuletzt = 0;
+async function wetterHolen() {
+  const o = wetterOrt(), w = speicher.lies("wetter"); if (!o || document.hidden || window.VORSCHAU || (w?.o === o.id && Math.abs(Date.now() - w.t) < 30 * MIN) || Date.now() - wetterZuletzt < 5 * MIN) return; wetterZuletzt = Date.now();
+  const ab = new AbortController(), ende = setTimeout(() => ab.abort(), 9000);
+  try {
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${o.lat.toFixed(2)}&longitude=${o.lon.toFixed(2)}&current=temperature_2m,weather_code,is_day`, { signal: ab.signal, credentials: "omit", referrerPolicy: "no-referrer" }), c = r.ok && (await r.json()).current;
+    if (c && isFinite(c.temperature_2m)) { speicher.setz("wetter", { o: o.id, t: Date.now(), g: c.temperature_2m, c: c.weather_code, tag: c.is_day }); wetterZeigen(); }
+  } catch { /* ohne Netz eben ohne Wetter */ } finally { clearTimeout(ende); }
+}
+setInterval(() => { if (I) { ohneFehler(wetterZeigen); wetterHolen(); } }, 60000); document.addEventListener("visibilitychange", () => { if (I) wetterHolen(); });
 const karteLink = q => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}${I.karten?.[q] ? "&query_place_id=" + I.karten[q] : ""}`;
 const extern = u => /^https?:/.test(u);
 /* Tickets sind Dokumente, keine Links: Blatt-Zeichen und kleines PDF-Etikett */
@@ -652,7 +680,7 @@ function grossZeigen(id) {
 const seitenName = ziel => { const [, s = "heute", a] = ziel.split("/"); return s === "fieber" ? "Reisefieber" : s === "heute" ? (tagVon(a) ? kurzDatum(a) : "Heute") : s === "orte" && ortVon(a) ? ortVon(a).name : WEGE.find(w => w[0] === s)?.[1] || "Zurück"; };
 const zurueckLink = fest => { const v = fest && history.state?.von; return !fest ? "" : `<a class="zurueck" href="${h(v || fest[1])}"${v ? " data-zurueck" : ""}>‹ ${h(v ? seitenName(v) : fest[0])}</a>`; };
 /* dazu: auf den Tagesseiten, macht den Kopf knapp; die Reise steht vorn, das Tier spricht darunter */
-const kopf = (titel, text = "", zurueck = null, ueber = "", dazu = null) => `<header class="kopf${dazu === null ? "" : " knapp"}"><div class="breite">${zurueckLink(zurueck)}${ueber ? `<p class="ueber">${h(ueber)}</p>` : ""}<h1>${h(titel)}</h1>${text ? `<p>${h(text)}</p>` : ""}${dazu || ""}</div></header>`;
+const kopf = (titel, text = "", zurueck = null, ueber = "", dazu = null) => `<header class="kopf${dazu ? " knapp" : ""}"${dazu ? " data-wetter" : ""}><div class="breite">${zurueckLink(zurueck)}${ueber ? `<p class="ueber">${h(ueber)}</p>` : ""}<h1>${h(titel)}</h1>${text ? `<p>${h(text)}</p>` : ""}${dazu || ""}</div></header>`;
 /* Persönliche Begrüßung auf der Startseite: bei jedem Besuch anders, nach der Uhr des Geräts, dem Tier, dem Ort und dem, was gerade läuft. Antippen bringt je Besuch drei weitere Sprüche, höchstens acht am Tag: So entdeckt man bis zum Ende der Reise fast alle, kann sie aber nicht durchblättern.
    Gemerkt wird: n = wievielter, t = wann, g = Gruß, s = Spruch, w = vorgestelltes Tier, tipp = Tipps in diesem Besuch, tag = [Tag, Tipps an diesem Tag], alt = zuletzt gezeigte */
 function spruchNeu(getippt) {
@@ -686,17 +714,18 @@ function begruessung() {
 }
 const huepfen = () => { const t = $(".gruss .tier"); if (t && !ohneBewegung()) t.animate({ transform: ["none", "translateY(-9px) rotate(-7deg)", "none", "translateY(-3px) rotate(3deg)", "none"] }, { duration: 560, easing: "ease-out" }); };
 const leiste = (d, heute) => `<nav class="tage" aria-label="Tage">${I.tage.map(t => { const x = new Date(zeitMs(t.d)); return `<a href="#/heute/${t.d}" style="${farbe(t.ort)}"${t.d === d ? ' aria-current="date"' : ""}${t.d === heute ? ' class="heute"' : ""}>${TAG[x.getUTCDay()]}<b>${x.getUTCDate()}</b></a>`; }).join("")}</nav>`;
-const nachrichten = d => punkte(d).filter(p => p.eigen && !p.z).map(p => `<div class="notiz"><p>${h(p.t)}</p>${fotoRaster(fotosZu(p))}</div>`).join("");
+const nachrichten = d => punkte(d).filter(p => p.eigen && !p.z).map(p => `<div class="notiz"><small>Nachricht von uns</small><p>${h(p.t)}</p>${fotoRaster(fotosZu(p))}</div>`).join("");
 const imPlan = d => punkte(d).filter(p => !p.eigen || p.z);
 function laeuftGerade(d) {
   const n = jetzt(); let a = -1; if (d !== datum(n)) return a;
   imPlan(d).forEach((p, i) => { const z = p.z.replace(/^ca\. |^bis /, ""), t = /^\d\d:\d\d$/.test(z) ? zeitMs(d + " " + z) : Infinity; if (t <= n && !(p.eigen && n - t > 90 * MIN)) a = i; });
   return a;
 }
+const NADEL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.500c4.500-5 6.800-8.500 6.800-11.700a6.800 6.800 0 0 0-13.600 0c0 3.200 2.300 6.700 6.800 11.700z"/><circle cx="12" cy="9.800" r="2.400"/></svg>';
 function programm(tag) {
   const l = imPlan(tag.d), aktiv = laeuftGerade(tag.d);
   if (!l.length) return `<p class="leise">Der Plan für diesen Tag ändert sich gerade. Sobald es etwas Neues gibt, steht es hier.</p>`;
-  return `<ol class="ablauf" data-tag="${tag.d}">${l.map((p, i) => { const fest = /^\d\d:\d\d$/.test(p.z); return `<li class="${p.eigen ? "eigen" : ""}${i === aktiv ? " jetzt" : ""}"${i === aktiv ? ' aria-current="time"' : ""}><time>${h(p.z)}${fest ? `<small>${p.de ? "deutsche Zeit" : `bei euch ${beiEuch(p.z)}`}</small>` : ""}</time><div>${p.eigen ? '<small class="marke ja">von uns ergänzt</small>' : ""}<h3>${h(p.t)}</h3>${p.x ? `<p>${h(p.x)}</p>` : ""}${p.k || p.l ? `<div class="fuss">${kLink(p.k)}${p.l ? verweis(p.l[0], p.l[1]) : ""}</div>` : ""}${fotoRaster(fotosZu(p), { eng: true })}</div></li>`; }).join("")}</ol>`;
+  return `<ol class="ablauf" data-tag="${tag.d}">${l.map((p, i) => { const fest = /^\d\d:\d\d$/.test(p.z); return `<li class="${p.eigen ? "eigen" : ""}${i === aktiv ? " jetzt" : ""}"${i === aktiv ? ' aria-current="time"' : ""}><time>${h(p.z)}${fest ? `<small>${p.de ? "deutsche Zeit" : `bei euch ${beiEuch(p.z)}`}</small>` : ""}</time><div>${p.eigen ? '<small class="marke ja">von uns ergänzt</small>' : ""}<h3>${h(p.t)}</h3>${p.x ? `<p>${h(p.x)}</p>` : ""}${p.l ? `<div class="fuss">${verweis(p.l[0], p.l[1])}</div>` : ""}${fotoRaster(fotosZu(p), { eng: true })}</div>${p.k ? `<a class="nadel" href="${h(karteLink(p.k))}" target="_blank" rel="noopener noreferrer" aria-label="Karte: ${h(p.t)}">${NADEL}Karte</a>` : ""}</li>`; }).join("")}</ol>`;
 }
 function seiteTag(arg) {
   const heute = datum(jetzt()), erster = I.tage[0].d, letzter = I.tage.at(-1).d, vorher = heute < erster, nachher = heute > letzter;
@@ -819,14 +848,14 @@ function podest(f) {
   const vorn = R.filter(x => x.platz === 1), platz = ich?.platz, n = R.length, satz = f.reist ? vorn.length === 1 ? `Die Krone trägt ${wieHeisst(vorn[0])}` : `Die Krone teilen sich ${vorn.length < 4 ? `${vorn.slice(0, -1).map(wieHeisst).join(", ")} und ${wieHeisst(vorn.at(-1))}` : `${vorn.length} Leute`}`
     : jedenTag(platz === 1 ? vorn.length > 1 ? ["Du teilst dir die Krone!", "Kopf an Kopf um die Krone!"] : ["Die Krone gehört dir!", "Der Dschungel verneigt sich!", "Schöne Aussicht da oben, oder?"] : platz <= 3 ? [`Platz ${platz}: Die Krone wackelt schon!`, `Platz ${platz}: Fast ganz oben!`, `Platz ${platz}: Der Thron ist in Sicht!`] : [`Platz ${platz} von ${n}: Da geht noch was!`, `Platz ${platz} von ${n}: Leise anschleichen!`, `Platz ${platz} von ${n}: Anlauf nehmen!`]);
   return [treppchen(R.slice(0, 3), i, f.reist ? "Treppchen der Daheimgebliebenen" : `Du stehst auf Platz ${platz} von ${n}`), `<p class="mitte-text"><b>${h(satz)}</b><span class="leise">${f.reist ? "Ihr beide reist außer Konkurrenz mit." : `${abstand(R, i)}.`}</span></p>
-    <ol class="rang">${liste.slice(ab, ab + 3).join("")}</ol>${n > 3 ? `<details class="reihe"><summary><span class="mitte"><b>Alle ${n} Plätze</b></span></summary><div class="innen"><ol class="rang">${liste.join("")}</ol></div></details>` : ""}${rundeZeit ? `<p class="leise klein mitte-text">Aktualisiert sich jede Minute, zuletzt um ${new Date(rundeZeit).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr</p>` : ""}`];
+    <ol class="rang">${liste.slice(ab, ab + 3).join("")}</ol>${n > 3 ? `<div class="rubriken"><details class="reihe"><summary><span class="mitte"><b>Alle ${n} Plätze</b></span></summary><div class="innen"><ol class="rang">${liste.join("")}</ol></div></details></div>` : ""}${rundeZeit ? `<p class="leise klein mitte-text">Aktualisiert sich jede Minute, zuletzt um ${new Date(rundeZeit).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr</p>` : ""}`];
 }
 function seiteFieber() {
   const f = ohneFehler(fieberStand, null); if (!f) return seiteTag(); const [titel, text, ring] = fieberText(f), foto = T.fotos.length;
   return `${kopf("Dein Reisefieber", f.bisher ? `An ${f.f} von ${I.tage.length} Reisetagen dabei` : "Ab dem 1. Januar zählt jeder Tag.", ["Heute", "#/heute"])}<main class="breite"><p class="vorweg">An jedem Reisetag, an dem du hier reinschaust, wächst deine Flamme und du sammelst Abzeichen. Alle, die mitlesen, haben ihre eigene Flamme.</p><div class="fieber still">${flammenBalken(f.f, " hoch", 1.3)}<span class="unten"><b>${mitBild(titel)}</b><small>${mitBild(text)}</small>${ring ? `<small>${mitBild(ring)}</small>` : ""}</span></div>
     <h2>Siegertreppchen</h2>${ohneFehler(() => { const [oben, unten] = podest(f); return `<div id="podest-oben">${oben}</div><div id="podest-unten">${unten}</div>`; })}
     <h2>Deine Abzeichen</h2><ul class="orden-liste">${I.fieber.abzeichen.map(([n, bild, name]) => `<li class="${f.f >= n ? "da" : "zu"}"><i>${f.f >= n ? bild : SCHLOSS}</i><b>${f.f >= n ? h(name) : "Geheim"}</b><small>${n === 1 ? "1 Tag dabei" : f.f >= n ? `${n} Tage dabei` : `ab ${n} Tagen`}</small></li>`).join("")}</ul>
-    <details class="reihe" style="margin-top:22px"><summary><span class="mitte"><b>So wird gezählt</b><small>Tage, Daumen und der Rettungsring</small></span></summary><div class="innen"><p>Jeder Reisetag, an dem du die App öffnest, bringt die Flamme weiter. Die Tage müssen nicht aufeinander folgen.</p><p>Der Rettungsring 🛟 schenkt dir einmal einen verpassten Tag.</p><p>Fürs Treppchen bringt jeder dieser Tage ${TAGPUNKTE} Punkte und jeder Daumen für eins unserer Fotos 1 Punkt. Bisher hast du ${f.h.size} von ${foto} ${foto === 1 ? "Foto" : "Fotos"} einen Daumen gegeben. Punkte verfallen nicht, auch nicht über Nacht. Wer gleich viele hat, teilt sich den Platz.</p><p class="leise">Die anderen sehen nur dein Reisetier, nicht deinen Namen.${f.reist ? " Ihr beide steht nicht auf dem Treppchen und seht hier auch die Namen." : ""}</p></div></details></main>`;
+    <div class="rubriken" style="margin-top:22px"><details class="reihe"><summary><span class="mitte"><b>So wird gezählt</b><small>Tage, Daumen und der Rettungsring</small></span></summary><div class="innen"><p>Jeder Reisetag, an dem du die App öffnest, bringt die Flamme weiter. Die Tage müssen nicht aufeinander folgen.</p><p>Der Rettungsring 🛟 schenkt dir einmal einen verpassten Tag.</p><p>Fürs Treppchen bringt jeder dieser Tage ${TAGPUNKTE} Punkte und jeder Daumen für eins unserer Fotos 1 Punkt. Bisher hast du ${f.h.size} von ${foto} ${foto === 1 ? "Foto" : "Fotos"} einen Daumen gegeben. Punkte verfallen nicht, auch nicht über Nacht. Wer gleich viele hat, teilt sich den Platz.</p><p class="leise">Die anderen sehen nur dein Reisetier, nicht deinen Namen.${f.reist ? " Ihr beide steht nicht auf dem Treppchen und seht hier auch die Namen." : ""}</p></div></details></div></main>`;
 }
 /* Noch nicht angesehene Fotos, die neuesten drei */
 const neueFotos = () => { const l = ungesehen(); return l.length ? `<h2 class="mit-alle">${l.length === 1 ? "Neu angekommen" : `${medien(l)} neu`}${l.length > 3 ? '<a href="#/fotos">Alle ansehen</a>' : ""}</h2>${fotoRaster(l.slice(-3).reverse())}` : ""; };
@@ -860,7 +889,7 @@ function seiteFotos() {
 const ART = { Strand: "Strände", Ausflug: "Ausflüge", Aussicht: "Schöne Aussichten", Essen: "Essen und Trinken", Abend: "Am Abend" };
 const kurzName = e => e.name.split(",")[0];
 const vorschau = l => { const n = l.map(kurzName); return n.length > 3 ? `${n[0]}, ${n[1]} und ${n.length - 2} weitere` : n.length > 1 ? `${n.slice(0, -1).join(", ")} und ${n.at(-1)}` : n[0]; };
-const orteListe = () => `${kopf("Sehenswertes", "Was es an unseren Stationen noch alles gibt.")}<main class="breite"><div style="height:10px"></div><ul class="liste">${I.orte.map(o => `<li><a href="#/orte/${o.id}"><span class="band" style="${farbe(o.id)};margin:0;height:52px;width:8px"></span><span class="mitte"><b>${h(o.name)}</b><span class="leise">${h(o.lockt)}</span></span></a></li>`).join("")}</ul></main>`;
+const orteListe = () => `${kopf("Sehenswertes", "Was es an unseren Stationen noch alles gibt.")}<main class="breite"><div style="height:10px"></div><ul class="liste stationen">${I.orte.map(o => `<li style="${farbe(o.id)}"><a href="#/orte/${o.id}"><span class="mitte"><b>${h(o.name)}</b><span class="leise">${h(o.lockt)}</span></span></a></li>`).join("")}</ul></main>`;
 function seiteOrte(id) {
   const o = ortVon(id); if (!o) return orteListe();
   const stelle = e => { const t = tagVon(e.tage[0]), i = t?.programm.findIndex(p => p.k === e.karte) ?? -1; return i >= 0 ? i + 11 : t?.titel === kurzName(e) ? 10 : 99; };      // am selben Tag in der Reihenfolge des Tagesplans
@@ -871,7 +900,7 @@ function seiteOrte(id) {
   const gruppe = ([k, titel]) => { const vor = fest.filter(e => e.kat === k), l = [...vor, ...rest.filter(e => e.kat === k)]; return l.length ? `<details class="reihe rubrik"><summary><span class="mitte"><b>${titel}</b><small>${h(vorschau(l))}</small>${vor.length ? `<small class="ja">${vor.length === l.length ? (l.length === 1 ? "Haben wir vor" : "Haben wir alles vor") : `${vor.length} davon haben wir vor`}</small>` : ""}</span></summary><ul class="raster tipps">${l.map(tipp).join("")}</ul>${l.length > 2 ? `<button type="button" class="link zuklappen" data-zuklappen>${titel} zuklappen</button>` : ""}</details>` : ""; };
   return `${kopf(o.name, o.satz, ["Sehenswertes", "#/orte"], spanne(o))}<div class="baender" aria-hidden="true"><i style="${farbe(id)};flex:1"></i></div><main class="breite" style="${farbe(id)}">
     ${bilderHier.length ? `<h2>Unsere Fotos von hier</h2>${fotoRaster(bilderHier.slice(-3).reverse())}${bilderHier.length > 3 ? `<p class="fuss">${verweis(`Alle ${medien(T.fotos)} ansehen`, "#/fotos")}</p>` : ""}` : ""}
-    <h2>Das gibt es hier</h2><p class="leise">Was wir vorhaben, ist <span class="marke ja">grün</span> markiert.</p><div class="gruppe-auf">${Object.entries(ART).map(gruppe).join("")}</div></main>`;
+    <h2>Das gibt es hier</h2><p class="leise">Was wir vorhaben, ist <span class="marke ja">grün</span> markiert.</p><div class="rubriken">${Object.entries(ART).map(gruppe).join("")}</div></main>`;
 }
 
 /* ---------- Navigation ---------- */
@@ -889,14 +918,14 @@ function zeigen(ev) {
   hoch = false; mitUebergang(() => malen(ev, war), ev && new URL(ev.oldURL).hash);
 }
 function malen(ev, war) {
-  wunschMerkenWennDa();
+  wunschMerkenWennDa(); ohneFehler(ortFaerben);
   const [, s = "heute", arg] = (location.hash || "#/heute").split("/"), seite = SEITEN[s] ? s : "heute"; gezeichnet = datum(jetzt()) + heimDatum();
   if (seite !== "fotos" || ev) neuDa = new Set(); if (seite === "fotos") { ungesehen().forEach(f => neuDa.add(f.i)); alsGesehen(); } const neu = ungesehen().length;
   document.body.innerHTML = `${SEITEN[seite](arg)}<nav class="leiste" aria-label="Bereiche"><div>${WEGE.map(([id, t]) => `<a href="#/${id}"${id === seite || (id === "heute" && seite === "fieber") ? ' aria-current="page"' : ""}${id === "fotos" && neu ? ` aria-label="${h(t)}, ${neu} neu"` : ""}><span class="sym"><svg viewBox="0 0 24 24" aria-hidden="true">${SYM[id]}</svg>${id === "fotos" && neu ? `<i>${neu > 99 ? "99+" : neu}</i>` : ""}</span>${h(t)}</a>`).join("")}</div></nav>`;
   if (war?.auf) document.querySelectorAll("details").forEach((d, i) => { d.open = !!war.auf[i]; });
   if (ev) scrollTo(0, war?.y || 0);
   const t = $(".tage [aria-current]"); if (t) t.parentElement.scrollLeft = t.offsetLeft - t.parentElement.clientWidth / 2 + 25;
-  if (seite === "heute") { punkteAn(); drehenAn(); setTimeout(() => feiern().catch(() => { }), 700); }
+  ohneFehler(wetterZeigen); wetterHolen(); if (seite === "heute") { punkteAn(); drehenAn(); setTimeout(() => feiern().catch(() => { }), 700); }
   document.querySelectorAll("img[data-foto]").forEach(i => waechter ? waechter.observe(i) : fotoLaden(i)); wunschErfuellen();
 }
 let wunsch = null;

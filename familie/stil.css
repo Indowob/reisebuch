@@ -3,6 +3,7 @@
   --link:#0a6172;--panel:#0b3b47;--panel2:#0f4d5b;--wasser:#2ba3b2;--land:#2d6a5e;--auf-panel:#f0f8f7;--auf-panel2:#b3d0d3;
   --warn-bg:#fff3d9;--warn-tinte:#5c3d00;--gut:#0c6b3f;--stern:#b97700;--druck:#d9e4e3;--offen:#a3400c;
   --o-1:#257de0;--o-2:#f47230;--o-3:#00b894;--o-4:#f2a600;--o-5:#ee7fac;--o-6:#008a17;--o-0:#7d9297;
+  --rand:rgba(16,60,70,.13);--hell:#4a646b;--gold:#b97700;--jetzt:#fffaf0;--jetzt-tinte:#10282f;--jetzt2:#4a646b;--licht:linear-gradient(112deg,#e0a93a,#f0d79c 45%,#dba544);--ort:var(--wasser);
   --schrift:"Avenir Next","Avenir","Segoe UI",system-ui,sans-serif;
   --schmal:"Avenir Next Condensed","Avenir Next","Arial Narrow",system-ui,sans-serif;
   color-scheme:light;
@@ -11,6 +12,7 @@
   --grund:#07161b;--flaeche:#0f242b;--flaeche2:#132d35;--tinte:#e6f0ef;--tinte2:#9fb6b9;--linie:#23414a;
   --link:#74d0dc;--land:#255249;--panel:#082c36;--panel2:#0c3b47;--wasser:#1f8b9a;
   --warn-bg:#3a2c0c;--warn-tinte:#ffe2a3;--gut:#6fd6a3;--stern:#f0b63c;--druck:#173039;--offen:#ffab7c;
+  --rand:rgba(160,215,222,.11);--hell:#a9c3c6;--gold:#ffd98a;--jetzt:#0d3743;--jetzt-tinte:#f0f8f7;--jetzt2:#c9dcde;--licht:linear-gradient(112deg,rgba(255,228,168,.95),rgba(255,224,160,.35) 45%,rgba(255,224,160,.6));
   --o-1:#338ced;--o-2:#e76624;--o-3:#00a888;--o-4:#d28e05;--o-5:#e24d8b;--o-6:#0aac23;
   color-scheme:dark;
 }}
@@ -18,6 +20,7 @@
   --grund:#07161b;--flaeche:#0f242b;--flaeche2:#132d35;--tinte:#e6f0ef;--tinte2:#9fb6b9;--linie:#23414a;
   --link:#74d0dc;--land:#255249;--panel:#082c36;--panel2:#0c3b47;--wasser:#1f8b9a;
   --warn-bg:#3a2c0c;--warn-tinte:#ffe2a3;--gut:#6fd6a3;--stern:#f0b63c;--druck:#173039;--offen:#ffab7c;
+  --rand:rgba(160,215,222,.11);--hell:#a9c3c6;--gold:#ffd98a;--jetzt:#0d3743;--jetzt-tinte:#f0f8f7;--jetzt2:#c9dcde;--licht:linear-gradient(112deg,rgba(255,228,168,.95),rgba(255,224,160,.35) 45%,rgba(255,224,160,.6));
   --o-1:#338ced;--o-2:#e76624;--o-3:#00a888;--o-4:#d28e05;--o-5:#e24d8b;--o-6:#0aac23;
   color-scheme:dark;
 }
@@ -495,11 +498,42 @@ a.ticket small{font-size:11px;font-weight:700;letter-spacing:.04em;padding:1px 5
 .mitte-text{text-align:center;margin:14px 0 0}.mitte-text b{display:block;font:700 21px/1.25 var(--schmal)}.mitte-text span{display:block}
 @media (prefers-reduced-motion:reduce){.buehne .tritt.ich .wer,.buehne::before,.buehne *,.buehne *::before,.buehne *::after{animation:none!important}}
 
+/* ---------- Gestaltungssystem für beide Apps ----------
+   Jede Farbe bedeutet genau eine Sache: --ort = wo (Kopf, Zeitstrahl, Ortskarten), --gold/--licht = was gerade läuft, --link = antippbar, --gut = gebucht oder fest geplant, --offen = wichtig.
+   Flächen statt Linien: Listen liegen auf Karten, feine Linien trennen nur innerhalb. Dichte und Eigenheiten je App stehen in unsere.css und familie.css */
+/* Kopf: schimmert oben rechts in der Farbe des Ortes, um den es geht (ortFaerben) */
+.kopf{position:relative;background:radial-gradient(340px 104% at 106% -8%,color-mix(in srgb,var(--ort) 82%,transparent) 0,color-mix(in srgb,var(--ort) 34%,transparent) 42%,color-mix(in srgb,var(--ort) 9%,transparent) 74%,transparent),linear-gradient(#0d4050,#0a303c)}
+.kopf p{color:#bfd6d9}
+/* Eine kleine Angabe oben rechts, immer an derselben Stelle: Wetter am Ort oder Uhrzeit zu Hause */
+.kopf .ecke{position:absolute;right:18px;top:calc(env(safe-area-inset-top) + 13px);display:flex;align-items:center;gap:6px;color:#f0f8f7;font:600 15px/22px var(--schrift);font-variant-numeric:tabular-nums lining-nums}
+.kopf .ecke svg{width:21px;height:21px;fill:none;stroke:#ffe2a0;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.kopf .ecke small{font-size:13.5px;font-weight:400;color:#cfe0e2}
+.kopf[data-wetter] .breite>p:first-child{padding-right:74px}
+.kopf+:is(.tage,.baender){margin-top:-1px;position:relative}        /* sonst blitzt auf manchen Geräten eine helle Naht durch */
+.tage{background:linear-gradient(#0a303c,#082731);padding-top:4px;padding-bottom:10px;gap:5px}
+.tage a{position:relative;border:0;border-radius:13px}.tage a::after{content:"";position:absolute;left:50%;bottom:4px;width:16px;height:4px;margin-left:-8px;border-radius:2px;background:var(--b)}
+.tage a.heute:not([aria-current]) b{text-decoration:none}.tage a.heute:not([aria-current]){box-shadow:inset 0 0 0 1.5px rgba(255,217,138,.6)}
+.kopf+.baender{gap:3px;height:16px;padding:0 18px 12px;background:#0a303c}.kopf+.baender i{border-radius:2px}
+/* Flächen */
+.karte,details.planb,.liste,.rubriken,.fans{border:1px solid var(--rand);border-radius:18px;background:var(--flaeche)}
+.liste{padding:0 15px;overflow:hidden}.liste>li{border-color:var(--rand)}.liste>li:last-child{border-bottom:0}.hinweise li,.posten li,.fans>li{border-color:var(--rand)}
+.liste>li>a::after,a.reihe::after,summary::after{opacity:.55}
+.knopf{border-radius:14px}.warnung{border-radius:18px}
+/* Aufklappbare Zeilen liegen auf einer gemeinsamen Fläche. Aufgeklapptes reicht bis an deren Rand */
+.rubriken{padding:0 15px;overflow:hidden}.rubriken .reihe{border-color:var(--rand)}.rubriken details{border-color:var(--rand)}.rubriken>:first-child{border-top:0}.rubriken>:last-child{border-bottom:0}
+.rubriken details[open]:not(.planb,.weggelegt,.rest){margin:0 -15px;padding:0 15px;background:var(--flaeche2);box-shadow:inset 4px 0 0 var(--b,var(--ort))}
+/* Orte: Jede Station ist eine Karte mit dem Schein ihrer Farbe */
+.etappe{position:relative;margin-top:14px;padding:15px 15px 4px;border:1px solid var(--rand);border-radius:20px;overflow:hidden;background:radial-gradient(260px 120px at 104% -12%,color-mix(in srgb,var(--b) 46%,transparent),transparent 72%),var(--flaeche)}
+.etappe h2{margin:0 0 3px}.etappe>p{margin-bottom:2px}.etappe .liste{margin:6px 0 0;padding:0;border:0;border-top:1px solid var(--rand);border-radius:0;background:none}.etappe .fuss{margin:0 0 4px;border-top:1px solid var(--rand)}
+.liste.stationen{display:grid;gap:10px;padding:0;border:0;border-radius:0;background:none;overflow:visible}
+.stationen>li,.stationen>li:last-child{border:1px solid var(--rand);border-radius:18px;overflow:hidden;background:radial-gradient(250px 130px at 104% -14%,color-mix(in srgb,var(--b) 50%,transparent),transparent 74%),var(--flaeche)}
+.liste.stationen>li>a{padding:13px 15px}
+/* Leiste unten: leicht durchscheinend, der aktive Bereich ist hinterlegt */
+.leiste{background:color-mix(in srgb,var(--flaeche) 82%,transparent);border-top:1px solid var(--rand);-webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5)}
+@media (min-width:900px){.leiste{border-top:0;border-right:1px solid var(--rand)}.kopf+.baender{padding-left:max(18px,calc(50vw - 108px - 380px + 18px));padding-right:18px}}
+
 /* ---------- Familien-App: gleiche Schriftgrößen wie in der ersten App ---------- */
 .kopf .ueber{margin:0 0 4px}
-.ablauf li{grid-template-columns:92px 1fr}
 .ablauf time small{display:block;font:400 13px/1.35 var(--schrift);color:var(--tinte2);margin-top:2px}
-.ablauf .eigen{background:var(--flaeche);box-shadow:-18px 0 0 var(--flaeche),18px 0 0 var(--flaeche)}
 .ablauf .eigen .marke{display:block}
 .ablauf li>div{min-width:0}.ablauf .mosaik{margin:10px 0 4px}
 .notiz p{margin:0}.notiz .mosaik{margin-top:10px}
@@ -561,9 +595,9 @@ a.ticket small{font-size:11px;font-weight:700;letter-spacing:.04em;padding:1px 5
 .gross .mag[aria-pressed=true] .daumen path{fill:currentColor;fill-opacity:.25}
 .gross .leiste2{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 8px;padding:8px 8px 8px 20px;color:#dbe5e6}.gross .blaettern{display:flex;align-items:center;margin-left:auto}.gross .blaettern span{white-space:nowrap}.gross .blaettern button{min-width:52px;min-height:56px;font-size:36px}
 .gross .zu{position:absolute;top:calc(env(safe-area-inset-top) + 10px);right:12px;display:flex;align-items:center;justify-content:center;min-width:46px;min-height:46px;padding:0 0 3px;border-radius:50%;background:rgba(5,22,27,.5);font-size:32px}
-.notiz{margin:18px 0 0;padding:12px 16px;border-left:4px solid var(--wasser);background:var(--flaeche);border-radius:0 12px 12px 0;font:600 19px/1.4 var(--schrift)}
+.notiz{margin:12px 0 0;padding:12px 17px 14px;border:1px solid var(--rand);border-radius:18px;background:var(--flaeche);font:600 18px/1.4 var(--schrift)}.notiz small{display:block;margin-bottom:3px;font-size:14px;font-weight:500;color:var(--gold)}
 .leiste a{flex:1 1 auto;white-space:nowrap}
-.leiste .sym{position:relative;display:block;width:25px;margin:0 auto 3px}
+.leiste .sym{position:relative;display:block;width:48px;margin:0 auto 1px;padding:2px 11.500px;border-radius:15px}@media (max-width:899px){.leiste a[aria-current] .sym{background:color-mix(in srgb,var(--link) 20%,transparent)}}
 .leiste .sym svg{margin:0}
 .leiste .sym i{position:absolute;left:calc(50% + 7px);top:-5px;min-width:19px;padding:0 5px;border-radius:10px;background:#c8371f;color:#fff;font:700 12px/19px var(--schrift);text-align:center}
 .mosaik .neu::before{content:"neu";position:absolute;z-index:1;left:7px;top:7px;padding:0 7px;border-radius:10px;background:#c8371f;color:#fff;font:700 13px/20px var(--schrift);pointer-events:none}
@@ -655,7 +689,7 @@ a.ticket small{font-size:11px;font-weight:700;letter-spacing:.04em;padding:1px 5
 @media (prefers-reduced-motion:reduce){.marken .neu i,.magklein .daumen{animation:none!important}}
 
 /* Tagesseiten: knapper Kopf, zuerst die Reise, darunter spricht das Reisetier. Die ganze Zeile ist ein Knopf */
-.kopf.knapp .breite{padding-top:12px;padding-bottom:10px}.kopf.knapp+.tage{padding-top:0}.kopf.knapp .ueber{margin:0;font-size:14.5px;line-height:1.3}.kopf.knapp h1{font-size:29px}.kopf.knapp p{margin-top:3px;font-size:15.5px;line-height:1.4}
+.kopf.knapp .breite{padding-top:12px;padding-bottom:10px}.kopf.knapp+.tage{padding-top:0}.kopf.knapp .ueber{margin:0;font-size:14.5px;line-height:1.3}.kopf.knapp h1{font-size:31px}.kopf.knapp p{margin-top:3px;font-size:15.5px;line-height:1.4}
 .gruss{display:flex;align-items:flex-end;gap:15px;width:100%;margin:10px 0 0;padding:0;border:0;background:none;color:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .gruss .tier{width:46px;height:46px;box-shadow:0 0 0 2px rgba(255,255,255,.9)}
 .blase{position:relative;flex:1;min-width:0;display:grid;grid-template-columns:1fr auto;align-items:center;gap:1px 12px;margin-bottom:3px;padding:6px 13px 8px 14px;border-radius:16px 16px 5px 16px;background:#f0f8f7;color:#16343c;font:400 15px/1.3 var(--schrift)}
@@ -686,3 +720,25 @@ a.ticket small{font-size:11px;font-weight:700;letter-spacing:.04em;padding:1px 5
 .weiter{position:absolute;right:13px;bottom:27px;display:flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:50%;background:linear-gradient(#ffe27a,#eeb02b);box-shadow:0 0 0 4px #114436,0 0 16px rgba(255,200,80,.35)}.fieber.knapp:not(:has(.zumtreppchen)) .weiter{bottom:12px}.weiter svg{width:20px;height:20px;fill:none;stroke:#4a3200;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
 .fieber.knapp:active{filter:brightness(1.15)}
 @media (max-width:350px){.zumtreppchen{gap:8px;padding:0 60px 0 10px}.zumtreppchen b{font-size:17px}.mini i{width:24px}.fieber.knapp .zeile{font-size:14px}}
+/* ---------- Gestaltungssystem: was in der Familien-App anders ist ---------- */
+.kopf:not(.knapp) .breite{padding-top:20px;padding-bottom:18px}.kopf:not(.knapp) h1{font-size:33px}.kopf:not(.knapp) p{font-size:16px;line-height:1.4}
+.tage a{width:48px;min-height:58px}.tage a::after{bottom:5px}
+h2{font-size:24px;margin:30px 2px 10px}.etappe h2{font-size:23px}.liste>li>a{min-height:58px}.uhrzeile{border-radius:18px;border-color:var(--rand)}.bescheid{border-radius:18px}
+/* Goldrand wie beim Laufenden, für alles Lebendige gleich fein */
+.gerade{border-radius:18px}
+.fieber,.fieber.knapp{border:1.5px solid transparent;border-radius:18px;background:radial-gradient(95% 120% at 78% 8%,#1f6a55 0,#10463d 46%,#0a2f2d 100%) padding-box,var(--licht) border-box}.zumtreppchen{border-top-color:rgba(255,224,160,.28);border-radius:0 0 16px 16px}
+/* Tagesplan: derselbe Zeitstrahl, aber die Uhrzeit steht über dem Titel */
+.ablauf{border:0;margin-top:6px}
+.ablauf li,.ablauf li.jetzt{position:relative;display:block;padding:0 0 19px 28px;border:0;background:none;box-shadow:none}.ablauf li:last-child{padding-bottom:4px}
+.ablauf li::before{content:"";position:absolute;left:6px;top:8px;bottom:-8px;width:2px;background:color-mix(in srgb,var(--ort) 45%,var(--grund))}.ablauf li:last-child::before{display:none}
+.ablauf li::after{content:"";position:absolute;left:0;top:5px;width:14px;height:14px;border-radius:50%;background:var(--ort);box-shadow:0 0 0 4px var(--grund)}
+.ablauf time{display:flex;align-items:baseline;gap:9px;min-height:24px;margin-bottom:1px;padding-right:74px;font-size:16px;color:var(--hell)}.ablauf time small{margin:0;font-size:13.5px;color:var(--hell)}.ablauf h3{font-size:19px;margin-bottom:1px}
+.ablauf p{font-size:15.5px;line-height:1.42;color:color-mix(in srgb,var(--tinte) 66%,var(--tinte2))}.ablauf li.jetzt p{color:var(--jetzt2)}.ablauf .fuss{font-size:15.5px}
+.ablauf li.jetzt{margin:0 0 20px 12px;padding:12px 15px 13px 16px;border:1.5px solid transparent;border-radius:18px;background:linear-gradient(var(--jetzt),var(--jetzt)) padding-box,var(--licht) border-box;color:var(--jetzt-tinte)}
+.ablauf li.jetzt::before{left:-7.5px;top:20px;bottom:-30px}.ablauf li.jetzt::after{left:-13.5px;top:15px;background:var(--gold);box-shadow:0 0 0 4px var(--grund),0 0 16px 6px rgba(255,217,138,.45)}.ablauf li.jetzt:last-child{margin-bottom:4px}
+.ablauf li.jetzt :is(time,time small){color:var(--gold)}
+.nadel{position:absolute;right:0;top:-10px;display:flex;align-items:center;gap:4px;min-height:44px;font-size:14px;text-decoration:none}.nadel svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linejoin:round}.ablauf li.jetzt .nadel{right:14px;top:3px}
+.mosaik{border-radius:16px}
+/* Rangliste auf einer Fläche, die eigene Zeile mit Goldrand */
+.rang{padding:3px 8px;border:1px solid var(--rand);border-radius:18px;background:var(--flaeche)}.rang li{border-color:var(--rand)}.rang .ich{border:1.5px solid transparent;border-radius:13px;background:linear-gradient(var(--jetzt),var(--jetzt)) padding-box,var(--licht) border-box;box-shadow:none;color:var(--jetzt-tinte)}.rubriken .rang{padding:0;border:0;background:none}
+#podest-unten .rubriken{max-width:384px;margin:10px auto 0}#podest-unten details.reihe{margin:0 auto}#podest-unten details.reihe[open]{margin:0 -15px}
