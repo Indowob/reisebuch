@@ -558,3 +558,7 @@ details.buchung{margin:0 0 8px;padding:0 14px;border-radius:11px;box-shadow:inse
 .buchung .titel{display:block;font:700 18px/1.25 var(--schmal)}
 details.planb.buchung summary small{margin-top:1px;font:400 13.5px/1.4 var(--schrift)}
 .buchung .innen{border-top:1px solid var(--linie);padding-top:9px}
+/* Mehr: Liste und Umrechner passen zusammen auf einen Bildschirm */
+.mehr>.liste:first-child{border-top:0}
+.umrechner{margin-top:12px;padding:9px 14px 10px}.umrechner .rechner{grid-template-columns:1fr auto 1fr;gap:10px;align-items:end}.umrechner .rechner>span{padding-bottom:12px;color:var(--tinte2);font:700 20px/1.2 var(--schmal)}.umrechner p{margin:7px 0 0}
+.umrechner .rechner input{min-height:46px;font-size:22px}
