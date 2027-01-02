@@ -67,10 +67,10 @@ const BUEHNE = (() => {
 })();
 const KRONE = '<svg class="krone" viewBox="0 0 80 60" aria-hidden="true"><defs><linearGradient id="krone-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0a8"/><stop offset=".5" stop-color="#ffc93a"/><stop offset="1" stop-color="#d98a12"/></linearGradient><linearGradient id="krone-schiller"><stop offset="0" stop-color="#ff5fa8" stop-opacity="0"/><stop offset=".2" stop-color="#ff5fa8"/><stop offset=".4" stop-color="#ffe45c"/><stop offset=".6" stop-color="#4fe0c8"/><stop offset=".8" stop-color="#7a7bff"/><stop offset="1" stop-color="#7a7bff" stop-opacity="0"/></linearGradient><linearGradient id="krone-blitz"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><clipPath id="krone-form"><path d="M9 50L3 17l17 13L40 4l20 26 17-13-6 33zM8 47h64v9H8z"/></clipPath></defs><path d="M9 50L3 17l17 13L40 4l20 26 17-13-6 33z" fill="url(#krone-gold)" stroke="#a8660a" stroke-width="2" stroke-linejoin="round"/><path d="M8 47h64v9H8z" fill="url(#krone-gold)" stroke="#a8660a" stroke-width="2" stroke-linejoin="round"/><g clip-path="url(#krone-form)"><rect class="schiller" x="-90" y="0" width="120" height="60" fill="url(#krone-schiller)"/><rect class="blitz" x="-34" y="-10" width="26" height="80" fill="url(#krone-blitz)"/></g><circle cx="40" cy="5" r="4.500" fill="#ff4f5e"/><circle cx="4" cy="17" r="3.800" fill="#35c7b5"/><circle cx="76" cy="17" r="3.800" fill="#35c7b5"/><path d="M40 27l7 9-7 9-7-9z" fill="#ff4f5e"/><circle cx="22" cy="39" r="3.500" fill="#35c7b5"/><circle cx="58" cy="39" r="3.500" fill="#35c7b5"/>' + [[40, 4, 9], [76, 16, 7], [5, 17, 6], [44, 33, 6]].map(([x, y, r], n) => `<g transform="translate(${x} ${y})"><path class="glitzer t${n}" d="M0-${r}Q${r * .14} ${-r * .14} ${r} 0 ${r * .14} ${r * .14} 0 ${r} ${-r * .14} ${r * .14}-${r} 0 ${-r * .14} ${-r * .14} 0-${r}z" fill="#fff"/></g>`).join("") + '</svg>';
 const LORBEER = `<svg class="lorbeer" viewBox="0 0 150 130" aria-hidden="true">${[0, 1].map(s => `<g${s ? ' transform="translate(150 0) scale(-1 1)"' : ""}>${[[62, 120, -78], [43, 113, -55], [27, 100, -36], [16, 83, -18], [11, 64, 0], [13, 45, 16], [21, 28, 32]].map(([x, y, w]) => `<g transform="translate(${x} ${y}) rotate(${w})"><path d="M0 0C-9-6-10-15-5-22 1-16 3-8 0 0z" fill="#ffd257"/><path d="M0 0C7-4 12-11 11-19 4-16 0-9 0 0z" fill="#e3a124"/></g>`).join("")}</g>`).join("")}</svg>`;
-/* Das Treppchen, in beiden Apps gleich. auf: höchstens drei Leute, der Erste zuerst; mein: eigene Stufe oder -1 */
+/* Das Treppchen, in beiden Apps gleich. Bei Gleichstand stehen alle gleich hoch, mit derselben Zahl und Krone (Klasse wie1, wie2). auf: höchstens drei Leute, der Erste zuerst; mein: eigene Stufe oder -1 */
 function treppchen(auf, mein, ansage) {
-  const tier = x => TIERE[x?.a]?.[0], rang = auf.map((x, n) => tier(x) ? `Stufe ${n + 1}: ${tier(x)}` : "").filter(Boolean).join(", ");
-  const tritt = n => { const x = auf[n]; return `<div class="tritt s${n + 1}${x ? "" : " leer"}${mein === n ? " ich" : ""}">${x ? `<span class="wer">${n === 0 ? LORBEER : ""}<span class="bildnis">${tierBild(x.a) || PERSON}</span>${n === 0 ? KRONE : ""}${mein === n ? '<i class="du">Du</i>' : ""}</span>` : ""}<div class="block"><b>${n + 1}</b><small>${h(tier(x) || "").replace("Meeresschild", "Meeres&shy;schild")}</small></div></div>`; };
+  const tier = x => TIERE[x?.a]?.[0], rang = auf.map((x, n) => tier(x) ? `Platz ${x.platz || n + 1}: ${tier(x)}` : "").filter(Boolean).join(", ");
+  const tritt = n => { const x = auf[n], rang = x?.platz || n + 1, geteilt = n && rang < n + 1 ? ` wie${rang}` : ""; return `<div class="tritt s${n + 1}${geteilt}${x ? "" : " leer"}${mein === n ? " ich" : ""}">${x ? `<span class="wer">${n === 0 ? LORBEER : ""}<span class="bildnis">${tierBild(x.a) || PERSON}</span>${rang === 1 ? KRONE : ""}${mein === n ? '<i class="du">Du</i>' : ""}</span>` : ""}<div class="block"><b>${rang}</b><small>${h(tier(x) || "").replace("Meeresschild", "Meeres&shy;schild")}</small></div></div>`; };
   return `<div class="buehne" role="img" aria-label="${h(ansage)}${rang ? `. ${rang}` : ""}">${BUEHNE.hinten}<i class="strahlen"></i>${BUEHNE.vorn}${[1, 2, 3, 4, 5, 6, 7].map(n => `<i class="funke f${n}"></i>`).join("")}<div class="banner"><i class="glanz"></i><span>King of Travel</span></div><div class="podest">${tritt(1)}${tritt(0)}${tritt(2)}</div></div>`;
 }
 /* Reise-App: zeigt entschlüsselte Inhalte an. Dieser Code ist öffentlich und enthält keine Reisedaten. */
@@ -136,11 +136,12 @@ document.addEventListener("touchmove", e => {
 document.addEventListener("touchstart", () => { }, { passive: true });                  // sonst zeigt das iPhone gedrückte Zeilen nicht an
 /* ---------- Reisefieber ----------
    Jeder Reisetag, an dem jemand die Familien-App öffnet, bringt den Balken weiter, egal ob die Tage aufeinander folgen. Gezählt wird nach der Uhr zu Hause.
-   Der Rettungsring schenkt einmal einen verpassten Tag. Punkte fürs Treppchen: 70 für die Tage, 30 für die Daumen, jeweils anteilig, dazu 1 Punkt je Daumen. Mehr je Daumen wäre unfair: Bei vielen Fotos zählten die Tage dann kaum noch.
-   Wer weniger als halb so viele Tage da war wie der Fleißigste, kommt höchstens auf Platz 2. Mehrere Geräte mit demselben Vornamen sind eine Person. */
+   Der Rettungsring schenkt einmal einen verpassten Tag. Punkte fürs Treppchen: 10 je Reisetag, 1 je Daumen. Feste Punkte statt Anteile (bis 02.01.2027): Anteile fielen jede Nacht und mit jedem neuen Foto, obwohl niemand etwas falsch gemacht hatte.
+   Wer gleich viele Punkte hat, teilt sich den Platz. Mehrere Geräte mit demselben Vornamen sind eine Person. Reisende stehen außer Konkurrenz, auch in ihrer eigenen Ansicht. */
 const heimDatum = () => new URLSearchParams(location.search).get("zeit")?.slice(0, 10) || new Intl.DateTimeFormat("sv-SE", { timeZone: I.meta.zone_vor }).format(new Date());
 const reistMit = n => I.fieber.reisende.includes(n.trim().toLowerCase().split(/\s+/)[0]);
-function fieberListe(alle, fotos, heute = heimDatum(), dabei = "") {          // dabei: zählt mit, obwohl er mitreist, nur für die eigene Ansicht
+const TAGPUNKTE = 10;
+function fieberListe(alle, fotos, heute = heimDatum()) {
   const erster = I.tage[0].d, letzter = I.tage.at(-1).d, bisher = I.tage.filter(t => t.d <= heute).map(t => t.d), da = new Set(fotos), leute = {};
   for (const e of Object.values(alle || {})) {
     const g = e?.[2]; if (typeof g?.n !== "string" || !Array.isArray(g.d)) continue; const k = g.n.trim().toLowerCase(), x = leute[k] ||= { k, n: g.n, z: 0, tage: new Set(), h: new Set(), geraete: new Set(), push: false };
@@ -148,10 +149,9 @@ function fieberListe(alle, fotos, heute = heimDatum(), dabei = "") {          //
   }
   const l = Object.values(leute).map(x => {
     const d = bisher.filter(t => x.tage.has(t)), fehlt = bisher.filter(t => t < heute && !x.tage.has(t)).length, ring = d.length > 0 && fehlt > 0, f = d.length + (ring ? 1 : 0);
-    return { ...x, d, ring, f, p: bisher.length && f ? Math.round(70 * f / bisher.length + (fotos.length ? 30 * x.h.size / fotos.length : 0)) + x.h.size : 0, reist: x.k !== dabei && reistMit(x.k), platz: 0 };
+    return { ...x, d, ring, f, p: f ? TAGPUNKTE * f + x.h.size : 0, reist: reistMit(x.k), platz: 0 };
   });
-  const wer = l.filter(x => !x.reist && x.p > 0).sort((a, b) => b.p - a.p || b.f - a.f), meist = Math.max(0, ...wer.map(x => x.f)), i = wer.findIndex(x => x.f * 2 >= meist);
-  if (i > 0) wer.unshift(...wer.splice(i, 1)); wer.forEach((x, n) => { x.platz = n && x.p === wer[n - 1].p && x.f === wer[n - 1].f ? wer[n - 1].platz : n + 1; });
+  const wer = l.filter(x => !x.reist && x.p > 0).sort((a, b) => b.p - a.p || b.f - a.f); wer.forEach((x, n) => { x.platz = n && x.p === wer[n - 1].p ? wer[n - 1].platz : n + 1; });
   return l.sort((a, b) => (a.platz || 99) - (b.platz || 99) || b.z - a.z);
 }
 const abzeichenVon = f => I.fieber.abzeichen.filter(([n]) => n <= f).at(-1);
@@ -971,6 +971,11 @@ function gaesteInnen() {
   const buehne = vorn.length ? `${treppchen(vorn.slice(0, 3), -1, "Treppchen der Daheimgebliebenen")}<p class="mitte-text"><b>${namen.length === 1 ? `Die Krone trägt ${h(namen[0])}` : namen.length < 4 ? `Die Krone teilen sich ${h(namen.slice(0, -1).join(", "))} und ${h(namen.at(-1))}` : `Die Krone teilen sich ${namen.length} Leute`}</b><span class="leise">${erste[0].p} Punkte. Ihr beide seid außer Konkurrenz.</span></p><div style="height:22px"></div>` : "";
   return `${buehne}${l.length ? `<ul class="fans">${l.map(zeile).join("")}</ul>` : `<p>${da ? "Bisher hat noch niemand die App geöffnet." : gaesteFehler ? "" : "Einen Moment …"}</p>`}${gaesteFehler ? '<p class="leise klein">Gerade keine Verbindung. Neuere Besuche fehlen hier vielleicht.</p>' : ""}`;
 }
+function gaesteZeigen() {
+  const G = $("#gaeste"); if (!G) return; const V = document.createElement("template"); V.innerHTML = ohneFehler(gaesteInnen); const alt = G.querySelector(".buehne"), neu = V.content.querySelector(".buehne"), bild = neu?.outerHTML || "";
+  if (alt && neu && G.bild === bild) { while (alt.nextSibling) alt.nextSibling.remove(); neu.remove(); G.append(V.content); } else G.replaceChildren(V.content); G.bild = bild;
+}
+setInterval(() => { if (I?.gaeste && !document.hidden && $("#gaeste")) gaesteHolen(); }, 60000);
 async function gaesteHolen() {
   const A = I.gaeste; if (!A) return;
   try {
@@ -978,13 +983,13 @@ async function gaesteHolen() {
     if (!r.ok && r.status !== 404) throw new Error("Antwort " + r.status);
     speicher.setz("gaeste", r.ok ? await auspacken(A, (await r.json()).content) : {}); gaesteFehler = false;
   } catch { gaesteFehler = true; }
-  const G = $("#gaeste"); if (G) G.innerHTML = ohneFehler(gaesteInnen); familieZeigen();
+  gaesteZeigen(); familieZeigen();
 }
 let gaesteZuletzt = 0;                                                              // neue Daumen nachsehen, höchstens einmal je Minute
 function daumenHolen() { if (!I?.gaeste || document.hidden || !$("#familie") || Date.now() - gaesteZuletzt < 60000) return; gaesteZuletzt = Date.now(); gaesteHolen(); }
 function seiteGaeste() {
   gaesteHolen();
-  return `${kopf("Fankurve", "Wer zu Hause wie oft mitreist.", "", ["Mehr", "#/mehr"])}<main class="breite"><div style="height:18px"></div><div id="gaeste">${ohneFehler(gaesteInnen)}</div><p class="leise klein" style="margin-top:18px">Punkte: bis zu 70 für den Anteil der Tage, an denen jemand da war, bis zu 30 für den Anteil eurer Fotos mit Daumen, dazu 1 Punkt extra für jeden Daumen. Auf dem Treppchen der Familie stehen nur die Tiere, ohne Namen.</p><p class="leise klein">„Zuletzt online“ ist auf zehn Minuten genau, Uhrzeiten nach deutscher Zeit.</p><p class="leise klein">Die neueste Fassung kommt von selbst, sobald jemand die App mit Internet öffnet.</p></main>`;
+  return `${kopf("Fankurve", "Wer zu Hause wie oft mitreist.", "", ["Mehr", "#/mehr"])}<main class="breite"><div style="height:18px"></div><div id="gaeste">${ohneFehler(gaesteInnen)}</div><p class="leise klein" style="margin-top:18px">Punkte: ${TAGPUNKTE} für jeden Reisetag, an dem jemand da war, und 1 für jeden Daumen. Wer gleich viele hat, teilt sich den Platz. Die Familie sieht auf dem Treppchen nur die Tiere, ohne Namen. Diese Seite aktualisiert sich jede Minute.</p><p class="leise klein">„Zuletzt online“ ist auf zehn Minuten genau, Uhrzeiten nach deutscher Zeit.</p><p class="leise klein">Die neueste Fassung kommt von selbst, sobald jemand die App mit Internet öffnet.</p></main>`;
 }
 
 /* ---------- Navigation ---------- */
