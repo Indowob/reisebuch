@@ -223,8 +223,8 @@ details.planb summary small{display:block;font:500 13px/1.4 var(--schrift);color
 .abrechnung+p{margin:10px 0 0}
 .zurueckholen{margin:10px 0 0}
 .gespeichert{margin:0 0 12px;padding:10px 14px;border-radius:10px;background:var(--flaeche);border:1px solid var(--linie);font-weight:600}
-#geld details.planb{margin-top:10px}
-#geld .karte .posten{margin:-4px 0}
+#kasse details.planb{margin-top:10px}
+#kasse .karte .posten{margin:-4px 0}
 .posten{list-style:none;margin:0;padding:0}
 .posten li{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--linie)}
 .posten li:first-child{border-top:0}
