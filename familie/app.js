@@ -130,10 +130,10 @@ function mitUebergang(zeichnen, alt = "") {
   document.documentElement.dataset.weg = r; const u = document.startViewTransition(einmal); u.ready.catch(() => { }); u.finished.catch(() => { });
   setTimeout(() => { if (!gemalt) { u.skipTransition(); einmal(); } }, 250);                 // die Seite erscheint auch dann, wenn das Gerät gerade nichts bewegt
 }
-/* Offenes Fenster (großes Foto, Beschriften …): Ein Finger darf nicht die Seite dahinter verschieben. Erlaubt bleiben zwei Finger, ein vergrößertes Bild, Videoregler und Fenster, die selbst länger sind als der Bildschirm */
+/* Offenes Fenster (großes Foto, Beschriften …): Ein Finger darf nicht die Seite dahinter verschieben. Erlaubt bleiben zwei Finger, ein vergrößertes Bild, Videoregler und Fenster, die selbst scrollen. Achtung: scrollHeight zählt auch überstehenden Schmuck (::before) mit, darum zählt nur, was wirklich scrollen darf */
 document.addEventListener("touchmove", e => {
   const D = document.querySelector("dialog[open]"); if (!D || e.touches.length > 1 || visualViewport?.scale > 1.05 || !e.cancelable) return; const in_ = e.target.closest?.("dialog[open]");
-  if (in_ && (e.target.closest("video, input, textarea, select") || in_.scrollHeight > in_.clientHeight + 1)) return; e.preventDefault();
+  if (in_ && (e.target.closest("video, input, textarea, select") || (getComputedStyle(in_).overflowY !== "hidden" && in_.scrollHeight > in_.clientHeight + 1))) return; e.preventDefault();
 }, { passive: false });
 document.addEventListener("touchstart", () => { }, { passive: true });                  // sonst zeigt das iPhone gedrückte Zeilen nicht an
 /* ---------- Reisefieber ----------
@@ -477,12 +477,27 @@ async function gastMelden() {
 }
 
 /* ---------- Mitteilungen ----------
-   Gehen nur, wenn die App als Symbol auf dem Home-Bildschirm liegt, und nur nach einem Antippen. Die Adresse des Geräts (s) steht verschlüsselt in der Gästeliste. */
+   Auf iPhone und iPad gehen sie nur, wenn die App als Symbol auf dem Home-Bildschirm liegt, und überall nur nach einem Antippen. Die Adresse des Geräts (s) steht verschlüsselt in der Gästeliste.
+   Gefragt wird mit einer kleinen Karte auf der Startseite. Nach „Später“ kommt sie in drei Tagen wieder, nach dem dritten Mal nie mehr. Dann bleibt die Zeile ganz unten. */
 const alsApp = () => navigator.standalone === true || matchMedia("(display-mode:standalone)").matches;
-const pushGeht = () => !!(I.push && I.gaeste && gast && alsApp() && "PushManager" in window && "Notification" in window && navigator.serviceWorker);
-const pushAn = () => !!gast?.s && Notification.permission === "granted";
-let pushText = "";
-const pushFrage = () => !pushGeht() || pushAn() || gast.spaeter || Notification.permission === "denied" ? "" : `<div class="karte bescheid"><h3>Sollen wir euch Bescheid geben?</h3><p>Dann bekommt ihr eine Mitteilung, wenn es neue Fotos, Videos oder Nachrichten gibt.</p><p class="fehler" role="alert">${h(pushText)}</p><button type="button" class="knopf" data-push="an">Mitteilungen einschalten</button><button type="button" class="link" data-push="spaeter">Nicht jetzt</button></div>`;
+const pushGeht = () => !!(I.push && I.gaeste && gast && (alsApp() || geraet() === "Android-Gerät") && "PushManager" in window && "Notification" in window && navigator.serviceWorker);
+const nurMitSymbol = () => !!(I.push && I.gaeste && gast && !alsApp() && /^iP/.test(geraet()));
+const pushAn = () => !!gast?.s && pushGeht() && Notification.permission === "granted";
+const abgelehnt = () => gast.nein ?? (gast.spaeter ? 1 : 0), fragtNoch = () => abgelehnt() < 3 && Math.abs(Date.now() - (gast.spaeter > 1 ? gast.spaeter : 0)) > 3 * TAGMS;      // spaeter war früher nur 1, ohne Zeitpunkt
+let pushText = "", pushNeu = false;
+const TEILEN = '<svg viewBox="0 0 24 24" role="img" aria-label="Teilen"><path d="M12 15V3.500M8 7l4-4 4 4M8.500 10.500H6V21h12V10.500h-2.500"/></svg>';
+const GLOCKE = '<svg class="glocke" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500a6 6 0 0 0-6 6c0 5-2 6.500-2 7.500h16c0-1-2-2.500-2-7.500a6 6 0 0 0-6-6zM10 20a2.200 2.200 0 0 0 4 0"/></svg>';
+function pushFrage() {
+  const karte = (titel, text, mehr = "", auf = "") => `<div class="karte bescheid">${GLOCKE}<div><h3>${titel}</h3><p>${text}</p>${mehr}</div>${auf}</div>`;
+  if (pushNeu && pushAn()) return karte("Geschafft!", "Ab jetzt sagen wir dir Bescheid.");
+  const art = pushAn() ? "" : pushGeht() ? (Notification.permission === "denied" ? "gesperrt" : "an") : nurMitSymbol() ? "symbol" : ""; if (!art || !fragtNoch()) return "";
+  const neu = ungesehen(), titel = neu.length === 1 ? `Ein neues ${neu[0].m ? "Video" : "Foto"}, und keiner sagt Bescheid?` : neu.length ? `Neue ${arten(neu)}, und keiner sagt Bescheid?` : "Sollen wir dir Bescheid geben?", spaeter = '<button type="button" class="link" data-push="spaeter">Später</button>';
+  const schritte = l => `<ol class="schritte" hidden>${l.map(x => `<li>${x}</li>`).join("")}</ol>`, text = `Dein ${geraet().replace(/^And.*/, "Handy")} meldet dir neue Fotos, nachts nie. Ausschalten geht jederzeit.`;
+  if (art === "an") return karte(titel, text, `${pushText ? `<p class="fehler" role="alert">${h(pushText)}</p>` : ""}<div class="tun"><button type="button" class="link an" data-push="an">Einschalten</button>${spaeter}</div>`);
+  return karte(titel, text, `<div class="tun"><button type="button" class="link an" data-push="zeigen" aria-expanded="false">So geht es</button>${spaeter}</div>`, schritte(art === "gesperrt"
+    ? ["Einstellungen des Geräts öffnen", "„Mitteilungen“, dann „Thailand 2027“ antippen", "„Mitteilungen erlauben“ einschalten"]
+    : [`„Teilen“ ${TEILEN} antippen, oft im Menü direkt neben der Adresse`, "„Zum Home-Bildschirm“ wählen, notfalls erst „Mehr anzeigen“, dann „Hinzufügen“", "Über das neue Symbol öffnen, mit Passwort und demselben Vornamen anmelden, „Einschalten“ antippen"]));
+}
 function pushZeile() {
   if (!pushGeht() || pushFrage()) return "";
   const [satz, art, knopf] = pushAn() ? ["Mitteilungen sind auf diesem Gerät eingeschaltet.", "aus", "Ausschalten"] : Notification.permission === "denied" ? ["Mitteilungen sind gesperrt. Erlauben könnt ihr sie in den Einstellungen des Geräts unter „Mitteilungen“, „Thailand 2027“."] : ["Mitteilungen sind aus.", "an", "Einschalten"];
@@ -497,11 +512,11 @@ function pushMerken(abo) {                                                      
 async function pushKlick(art) {
   pushText = "";
   try {
-    if (art === "spaeter") { gast.spaeter = 1; speicher.setz("gast", gast); }
-    else if (art === "aus") { const r = await navigator.serviceWorker.ready; await (await r.pushManager.getSubscription())?.unsubscribe(); gast.spaeter = 1; pushMerken(null); }
-    else if (await Notification.requestPermission() === "granted") pushMerken(await hoechstens(pushAbo(), 25000));
+    if (art === "spaeter") { gast.nein = abgelehnt() + 1; gast.spaeter = Date.now(); speicher.setz("gast", gast); }
+    else if (art === "aus") { const r = await navigator.serviceWorker.ready; await (await r.pushManager.getSubscription())?.unsubscribe(); gast.nein = 3; gast.spaeter = Date.now(); pushMerken(null); }
+    else if (await Notification.requestPermission() === "granted") { pushMerken(await hoechstens(pushAbo(), 25000)); pushNeu = true; addEventListener("hashchange", () => { pushNeu = false; }, { once: true }); }
   } catch { pushText = "Das hat gerade nicht geklappt. Bitte später noch einmal versuchen."; }
-  neuZeichnen();
+  neuZeichnen(); if (pushNeu) huepfen();
 }
 async function pushPruefen() {                                                         // Adresse kann sich ändern, Erlaubnis kann entzogen werden
   if (!pushGeht() || !gast.s) return;
@@ -580,12 +595,34 @@ function daumenKlick(b) {
   const id = b.dataset.daumen, an = !gast.h?.includes(id); gast.h = an ? [...(gast.h || []), id] : gast.h.filter(x => x !== id); delete gast.m; speicher.setz("gast", gast);
   document.querySelectorAll(`[data-daumen="${CSS.escape(id)}"]`).forEach(x => { x.setAttribute("aria-pressed", an); const t = x.querySelector("span"); if (t) t.textContent = an ? "Gefällt dir" : "Gefällt mir"; }); clearTimeout(daumenWarten); daumenWarten = setTimeout(gastMelden, 1200);
 }
-/* Ein Foto groß: Beschriftung darunter, weiter mit Pfeil, Wischen oder Tastatur */
+/* Ein Foto groß: Beschriftung darunter, weiter mit Pfeil, Wischen oder Tastatur.
+   Nach oben oder unten wegschieben schließt: Das Bild folgt dem Finger und wird kleiner, dahinter kommt die Seite zum Vorschein. Weit genug oder schnell genug gezogen geht es zu, sonst federt es zurück. So muss niemand das Kreuz oben in der Ecke erreichen */
 function grossFenster() {
   const D = document.createElement("dialog"); let von = null; D.className = "gross"; D.tabIndex = -1; document.body.append(D);
   const blaettern = weiter => D.querySelector(weiter ? "[data-weiter]" : "[data-zurueck]").click();
-  D.addEventListener("touchstart", e => { von = e.touches.length === 1 && !e.target.closest("video") && !(visualViewport?.scale > 1.05) ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
-  D.addEventListener("touchend", e => { if (!von) return; const x = e.changedTouches[0].clientX - von[0], y = e.changedTouches[0].clientY - von[1]; von = null; if (Math.abs(x) > 45 && Math.abs(x) > 1.5 * Math.abs(y)) blaettern(x < 0); });
+  visualViewport?.addEventListener("resize", () => D.classList.toggle("nah", visualViewport.scale > 1.05));
+  let weg = "", oben = false, seit = 0, zuletzt = [0, 0, 0];                                                     // weg: in welche Richtung diese Berührung geht. zuletzt: Strecke, Zeitpunkt, Tempo
+  const stellen = y => { const k = Math.min(1, Math.abs(y) / innerHeight); D.style.transform = y ? `translateY(${y.toFixed(1)}px) scale(${(1 - k * .16).toFixed(4)})` : ""; D.style.borderRadius = y ? "26px" : ""; D.style.setProperty("--dunkel", (1 - Math.min(1, k * 1.7)).toFixed(3)); };
+  const zurueck = () => { const ab = D.style.transform; stellen(0); if (ab && !ohneBewegung()) D.animate({ transform: [ab, "none"], borderRadius: ["26px", "0px"] }, { duration: 260, easing: "cubic-bezier(.2,.9,.3,1)" }); };
+  const hinaus = async y => {
+    if (!ohneBewegung()) { const a = D.animate({ transform: [D.style.transform, `translateY(${Math.sign(y) * innerHeight}px) scale(.84)`] }, { duration: Math.max(140, 260 * (1 - Math.abs(y) / innerHeight)), easing: "ease-out", fill: "forwards" }); D.style.setProperty("--dunkel", 0); await Promise.race([a.finished.catch(() => { }), new Promise(ok => setTimeout(ok, 400))]); D.close(); a.cancel(); } else D.close();
+    stellen(0); speicher.setz("gewischt", 9);                                             // kennt die Geste, der Hinweis kommt nicht mehr
+  };
+  D.addEventListener("touchstart", e => {
+    if (e.touches.length > 1 && weg === "zu") zurueck(); weg = ""; const V = e.target.closest("video")?.getBoundingClientRect(), x = e.touches[0].clientX, y = e.touches[0].clientY;
+    von = e.touches.length === 1 && !(visualViewport?.scale > 1.05) ? [x, y, !!V && y > V.bottom - 90, !!V] : null; seit = e.timeStamp; zuletzt = [0, seit, 0];                    // unten im Video liegen dessen eigene Regler
+  }, { passive: true });
+  D.addEventListener("touchmove", e => {
+    if (!von || e.touches.length > 1) return; const x = e.touches[0].clientX - von[0], y = e.touches[0].clientY - von[1];
+    if (!weg) { if (Math.hypot(x, y) < 9) return; weg = Math.abs(y) > 1.2 * Math.abs(x) && !von[2] ? "zu" : "quer"; oben = y < 0; }
+    if (weg !== "zu") return; const zug = Math.max(0, (oben ? -y : y) - 9), dt = e.timeStamp - zuletzt[1]; if (dt > 0) zuletzt = [zug, e.timeStamp, (zug - zuletzt[0]) / dt]; stellen(oben ? -zug : zug);
+  }, { passive: true });
+  D.addEventListener("touchend", e => {
+    if (!von) return; const x = e.changedTouches[0].clientX - von[0], y = e.changedTouches[0].clientY - von[1], film = von[3]; von = null;
+    if (weg === "zu") { const [zug, , tempo] = zuletzt, schnitt = zug / Math.max(1, e.timeStamp - seit); return tempo > -.25 && (zug > innerHeight * .16 || (zug > 30 && Math.max(tempo, schnitt) > .4)) ? hinaus(oben ? -zug : zug) : zurueck(); }      // wer wieder zurückschiebt, will nicht schließen
+    if (!film && Math.abs(x) > 45 && Math.abs(x) > 1.5 * Math.abs(y)) blaettern(x < 0);
+  });
+  D.addEventListener("touchcancel", () => { if (weg === "zu") zurueck(); von = null; weg = ""; });
   D.addEventListener("keydown", e => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); blaettern(e.key === "ArrowRight"); } });
   D.addEventListener("close", () => { D.querySelector("video")?.pause(); zahlNeu(); if (veraltet) { veraltet = false; neuZeichnen(); } });
   return D;
@@ -595,12 +632,12 @@ function grossZeigen(id) {
   const D = $("dialog.gross") || grossFenster(), f = l[i], ort = ortVon(tagVon(f.d).ort), wann = [langDatum(f.d), f.punkt?.z && zeitText(f.punkt.z)].filter(Boolean).join(", ");
   const titel = f.b || f.punkt?.t || wann, dazu = [f.b && f.punkt?.t, titel !== wann && wann, ort?.name].filter(Boolean).join(" · ").replace(/(\d\.) (?=[A-Z])/g, "$1\u00a0").replace(/ Uhr/g, "\u00a0Uhr");
   const pfeil = (n, name, text, zeichen) => `<button type="button" data-${name} data-gross="${h(l[n]?.i || "")}"${l[n] ? "" : " disabled"} aria-label="${text}">${zeichen}</button>`;
-  D.innerHTML = `${f.m ? `<video controls playsinline aria-label="${h(titel)}"></video>` : `<img alt="${h(titel)}">`}<div class="unter"><p class="titel">${h(titel)}</p>${dazu ? `<p>${h(dazu)}</p>` : ""}${f.m ? '<p class="laden" role="status">Video wird geladen …</p>' : ""}</div><div class="leiste2">${daumenKnopf(id)}<div class="blaettern">${pfeil(i - 1, "zurueck", "Voriges Bild", "‹")}<span>${i + 1} von ${l.length}</span>${pfeil(i + 1, "weiter", "Nächstes Bild", "›")}</div></div><button type="button" class="zu" data-zu aria-label="Schließen">×</button>`;
+  D.innerHTML = `${f.m ? `<video controls playsinline aria-label="${h(titel)}"></video>` : `<img alt="${h(titel)}">`}<div class="unter"><p class="titel">${h(titel)}</p>${dazu ? `<p>${h(dazu)}</p>` : ""}${f.m ? '<p class="laden" role="status">Video wird geladen …</p>' : ""}</div><div class="leiste2">${daumenKnopf(id)}<div class="blaettern">${pfeil(i - 1, "zurueck", "Voriges Bild", "‹")}<span>${i + 1} von ${l.length}</span>${pfeil(i + 1, "weiter", "Nächstes Bild", "›")}</div></div><button type="button" class="zu" data-zu aria-label="Schließen">×</button><span class="griff" aria-hidden="true">${(speicher.lies("gewischt") || 0) > 5 || !("ontouchstart" in window) ? "" : "<small>Nach oben oder unten wischen schließt</small>"}</span>`;
   const bild = D.querySelector("img, video"); if (!bilder.has(id)) D.style.removeProperty("--bild");
   fotoAdresse(id).then(a => { bild[f.m ? "poster" : "src"] = a; if (bild.isConnected) D.style.setProperty("--bild", `url("${a}")`); }).catch(() => { if (!f.m) D.querySelector(".titel").textContent = "Dieses Foto lässt sich gerade nicht laden."; });
   if (f.m) { const s = D.querySelector(".laden"); videoAdresse(id, f.m[0], n => { s.textContent = `Video wird geladen … ${n} %`; }).then(a => { s.remove(); if (bild.isConnected && D.open) { bild.src = a; bild.play().catch(() => { }); } }).catch(() => { s.textContent = "Das Video lässt sich gerade nicht laden."; }); }
   [l[i + 1], l[i - 1]].forEach(n => { if (n) fotoAdresse(n.i).catch(() => { }); });          // Nachbarn schon holen, damit Blättern nicht wartet
-  if (!D.open) D.showModal(); D.focus();                                                // Fokus aufs Fenster: kein Rahmen um den Pfeil, Pfeiltasten gehen weiter
+  if (!D.open) { D.showModal(); speicher.setz("gewischt", (speicher.lies("gewischt") || 0) + 1); } D.focus();                                                // Fokus aufs Fenster: kein Rahmen um den Pfeil, Pfeiltasten gehen weiter
 }
 
 /* ---------- Seiten ---------- */
@@ -866,6 +903,7 @@ addEventListener("click", e => {
   if (b.dataset.daumen) return daumenKlick(b);
   if (b.dataset.gross) grossZeigen(b.dataset.gross);
   if ("zu" in b.dataset) b.closest("dialog").close();
+  if (b.dataset.push === "zeigen") { const S = b.closest(".bescheid").querySelector(".schritte"); S.hidden = !S.hidden; b.setAttribute("aria-expanded", !S.hidden); return; }
   if (b.dataset.push) { b.disabled = true; if (b.dataset.push === "an") b.textContent = "Einen Moment …"; pushKlick(b.dataset.push); }
 });
 function los(inhalt) {
