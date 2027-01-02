@@ -3,6 +3,7 @@
   --link:#0a6172;--panel:#0b3b47;--panel2:#0f4d5b;--wasser:#2ba3b2;--land:#2d6a5e;--auf-panel:#f0f8f7;--auf-panel2:#b3d0d3;
   --warn-bg:#fff3d9;--warn-tinte:#5c3d00;--gut:#0c6b3f;--stern:#b97700;--druck:#d9e4e3;--offen:#a3400c;
   --o-1:#257de0;--o-2:#f47230;--o-3:#00b894;--o-4:#f2a600;--o-5:#ee7fac;--o-6:#008a17;--o-0:#7d9297;
+  --rand:rgba(16,60,70,.13);--hell:#4a646b;--gold:#b97700;--jetzt:#fffaf0;--jetzt-tinte:#10282f;--jetzt2:#4a646b;--licht:linear-gradient(112deg,#e0a93a,#f0d79c 45%,#dba544);--ort:var(--wasser);
   --schrift:"Avenir Next","Avenir","Segoe UI",system-ui,sans-serif;
   --schmal:"Avenir Next Condensed","Avenir Next","Arial Narrow",system-ui,sans-serif;
   color-scheme:light;
@@ -11,6 +12,7 @@
   --grund:#07161b;--flaeche:#0f242b;--flaeche2:#132d35;--tinte:#e6f0ef;--tinte2:#9fb6b9;--linie:#23414a;
   --link:#74d0dc;--land:#255249;--panel:#082c36;--panel2:#0c3b47;--wasser:#1f8b9a;
   --warn-bg:#3a2c0c;--warn-tinte:#ffe2a3;--gut:#6fd6a3;--stern:#f0b63c;--druck:#173039;--offen:#ffab7c;
+  --rand:rgba(160,215,222,.11);--hell:#a9c3c6;--gold:#ffd98a;--jetzt:#0d3743;--jetzt-tinte:#f0f8f7;--jetzt2:#c9dcde;--licht:linear-gradient(112deg,rgba(255,228,168,.95),rgba(255,224,160,.35) 45%,rgba(255,224,160,.6));
   --o-1:#338ced;--o-2:#e76624;--o-3:#00a888;--o-4:#d28e05;--o-5:#e24d8b;--o-6:#0aac23;
   color-scheme:dark;
 }}
@@ -18,6 +20,7 @@
   --grund:#07161b;--flaeche:#0f242b;--flaeche2:#132d35;--tinte:#e6f0ef;--tinte2:#9fb6b9;--linie:#23414a;
   --link:#74d0dc;--land:#255249;--panel:#082c36;--panel2:#0c3b47;--wasser:#1f8b9a;
   --warn-bg:#3a2c0c;--warn-tinte:#ffe2a3;--gut:#6fd6a3;--stern:#f0b63c;--druck:#173039;--offen:#ffab7c;
+  --rand:rgba(160,215,222,.11);--hell:#a9c3c6;--gold:#ffd98a;--jetzt:#0d3743;--jetzt-tinte:#f0f8f7;--jetzt2:#c9dcde;--licht:linear-gradient(112deg,rgba(255,228,168,.95),rgba(255,224,160,.35) 45%,rgba(255,224,160,.6));
   --o-1:#338ced;--o-2:#e76624;--o-3:#00a888;--o-4:#d28e05;--o-5:#e24d8b;--o-6:#0aac23;
   color-scheme:dark;
 }
@@ -495,70 +498,121 @@ a.ticket small{font-size:11px;font-weight:700;letter-spacing:.04em;padding:1px 5
 .mitte-text{text-align:center;margin:14px 0 0}.mitte-text b{display:block;font:700 21px/1.25 var(--schmal)}.mitte-text span{display:block}
 @media (prefers-reduced-motion:reduce){.buehne .tritt.ich .wer,.buehne::before,.buehne *,.buehne *::before,.buehne *::after{animation:none!important}}
 
+/* ---------- Gestaltungssystem für beide Apps ----------
+   Jede Farbe bedeutet genau eine Sache: --ort = wo (Kopf, Zeitstrahl, Ortskarten), --gold/--licht = was gerade läuft, --link = antippbar, --gut = gebucht oder fest geplant, --offen = wichtig.
+   Flächen statt Linien: Listen liegen auf Karten, feine Linien trennen nur innerhalb. Dichte und Eigenheiten je App stehen in unsere.css und familie.css */
+/* Kopf: schimmert oben rechts in der Farbe des Ortes, um den es geht (ortFaerben) */
+.kopf{position:relative;background:radial-gradient(340px 104% at 106% -8%,color-mix(in srgb,var(--ort) 82%,transparent) 0,color-mix(in srgb,var(--ort) 34%,transparent) 42%,color-mix(in srgb,var(--ort) 9%,transparent) 74%,transparent),linear-gradient(#0d4050,#0a303c)}
+.kopf p{color:#bfd6d9}
+/* Eine kleine Angabe oben rechts, immer an derselben Stelle: Wetter am Ort oder Uhrzeit zu Hause */
+.kopf .ecke{position:absolute;right:18px;top:calc(env(safe-area-inset-top) + 13px);display:flex;align-items:center;gap:6px;color:#f0f8f7;font:600 15px/22px var(--schrift);font-variant-numeric:tabular-nums lining-nums}
+.kopf .ecke svg{width:21px;height:21px;fill:none;stroke:#ffe2a0;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.kopf .ecke small{font-size:13.5px;font-weight:400;color:#cfe0e2}
+.kopf[data-wetter] .breite>p:first-child{padding-right:74px}
+.kopf+:is(.tage,.baender){margin-top:-1px;position:relative}        /* sonst blitzt auf manchen Geräten eine helle Naht durch */
+.tage{background:linear-gradient(#0a303c,#082731);padding-top:4px;padding-bottom:10px;gap:5px}
+.tage a{position:relative;border:0;border-radius:13px}.tage a::after{content:"";position:absolute;left:50%;bottom:4px;width:16px;height:4px;margin-left:-8px;border-radius:2px;background:var(--b)}
+.tage a.heute:not([aria-current]) b{text-decoration:none}.tage a.heute:not([aria-current]){box-shadow:inset 0 0 0 1.5px rgba(255,217,138,.6)}
+.kopf+.baender{gap:3px;height:16px;padding:0 18px 12px;background:#0a303c}.kopf+.baender i{border-radius:2px}
+/* Flächen */
+.karte,details.planb,.liste,.rubriken,.fans{border:1px solid var(--rand);border-radius:18px;background:var(--flaeche)}
+.liste{padding:0 15px;overflow:hidden}.liste>li{border-color:var(--rand)}.liste>li:last-child{border-bottom:0}.hinweise li,.posten li,.fans>li{border-color:var(--rand)}
+.liste>li>a::after,a.reihe::after,summary::after{opacity:.55}
+.knopf{border-radius:14px}.warnung{border-radius:18px}
+/* Aufklappbare Zeilen liegen auf einer gemeinsamen Fläche. Aufgeklapptes reicht bis an deren Rand */
+.rubriken{padding:0 15px;overflow:hidden}.rubriken .reihe{border-color:var(--rand)}.rubriken details{border-color:var(--rand)}.rubriken>:first-child{border-top:0}.rubriken>:last-child{border-bottom:0}
+.rubriken details[open]:not(.planb,.weggelegt,.rest){margin:0 -15px;padding:0 15px;background:var(--flaeche2);box-shadow:inset 4px 0 0 var(--b,var(--ort))}
+/* Orte: Jede Station ist eine Karte mit dem Schein ihrer Farbe */
+.etappe{position:relative;margin-top:14px;padding:15px 15px 4px;border:1px solid var(--rand);border-radius:20px;overflow:hidden;background:radial-gradient(260px 120px at 104% -12%,color-mix(in srgb,var(--b) 46%,transparent),transparent 72%),var(--flaeche)}
+.etappe h2{margin:0 0 3px}.etappe>p{margin-bottom:2px}.etappe .liste{margin:6px 0 0;padding:0;border:0;border-top:1px solid var(--rand);border-radius:0;background:none}.etappe .fuss{margin:0 0 4px;border-top:1px solid var(--rand)}
+.liste.stationen{display:grid;gap:10px;padding:0;border:0;border-radius:0;background:none;overflow:visible}
+.stationen>li,.stationen>li:last-child{border:1px solid var(--rand);border-radius:18px;overflow:hidden;background:radial-gradient(250px 130px at 104% -14%,color-mix(in srgb,var(--b) 50%,transparent),transparent 74%),var(--flaeche)}
+.liste.stationen>li>a{padding:13px 15px}
+/* Leiste unten: leicht durchscheinend, der aktive Bereich ist hinterlegt */
+.leiste{background:color-mix(in srgb,var(--flaeche) 82%,transparent);border-top:1px solid var(--rand);-webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5)}
+@media (min-width:900px){.leiste{border-top:0;border-right:1px solid var(--rand)}.kopf+.baender{padding-left:max(18px,calc(50vw - 108px - 380px + 18px));padding-right:18px}}
+
 /* ---------- Nur unsere App: eine Nuance kleiner und enger ----------
    Der Seitenrand (18 px) bleibt: Aufgeklappte Zeilen und Filter ragen um genau dieses Maß hinaus. 
    Die Schriftgrößen aus stil.css verkleinert bauen.py (kompakt). Hier stehen die Abstände. Tippflächen bleiben mindestens 44 px hoch. */
 body{font-size:15.5px;line-height:1.42}
 h1{font-size:29px}
-h2{font-size:20px;margin:24px 0 7px}
+h2{font-size:19px;margin:24px 2px 9px}
 p{margin-bottom:9px}
-.kopf .breite{padding-top:13px;padding-bottom:13px}
+.kopf .breite{padding-top:14px;padding-bottom:15px}
 .kopf p{margin-top:4px;font-size:14.5px;line-height:1.35}
 .zurueck{margin:-10px 0 -6px}
-.tage{padding-top:6px;padding-bottom:8px}
-.tage a{width:45px;min-height:48px;padding-top:4px;font-size:12px;border-bottom-width:5px}
+.tage a{width:44px;min-height:52px;padding-top:5px;font-size:12px}.tage a[href$=vorher]{width:54px}.tage a[href$=vorher]::after{display:none}
 .tage a b{font-size:19px}
-.karte{padding:11px 14px;margin-bottom:9px;border-radius:11px}
+.karte{padding:11px 14px;margin-bottom:9px}
 .karte h3{margin-bottom:3px}
 .warnung{padding:10px 14px;margin-bottom:9px}
 .hinweise li{padding:6px 0 6px 17px}
 .hinweise li::before{top:14px;width:8px}
-.liste>li>a{padding:8px 0;min-height:48px;gap:12px}
+.liste>li>a{padding:9px 0;min-height:52px;gap:12px}.liste.stationen>li>a{padding:12px 15px}
 .reihe>summary,a.reihe{padding:8px 0;min-height:48px;font-size:15.5px}
-.reihe .wann{width:58px;padding-top:2px}
+.reihe .wann{width:54px;padding-top:2px}.reihe.fahrt>summary,a.reihe.fahrt{gap:8px}
 summary{padding:8px 0;min-height:46px}
 .option{padding:10px 0}
 .posten li,.preise td,.abrechnung th,.abrechnung td{padding-top:7px;padding-bottom:7px}
 .haken label,.haken .punkt,.haken li>span{padding-top:9px;padding-bottom:9px}
-details.planb{margin-top:13px}
-.etappe h2{margin-top:24px}
-.etappe .liste{margin-top:5px}
+details.planb{margin-top:13px}.fans{padding:0 14px}
 .tagesreihe .tab{width:62px}
 /* Beschriftung links höchstens gut ein Drittel: lange Wörter brechen um, statt die Angaben rechts zu quetschen */
 dl{grid-template-columns:fit-content(38%) minmax(0,1fr);gap:4px 14px}
 dt{line-height:1.55;hyphens:auto}
-.liste .band{height:40px!important}
 .ausgabe label{margin-bottom:9px}
 .nurton{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
 /* Gezeiten: flach, darunter nur, was nicht schon in der Kurve steht */
 .flut{margin-top:9px}
 .flut figcaption{margin-top:3px;font-size:13.5px;line-height:1.4}
-/* Tagesplan: unter der Uhrzeit ist Platz für die Karte, das spart je Punkt eine Zeile */
-.ablauf.eng{border-top:0;margin-top:5px}
-.ablauf.eng li{grid-template-columns:56px minmax(0,1fr);gap:0 11px;padding:10px 0}
+/* Tagesplan als Zeitstrahl. Links Uhrzeit und darunter die Karte, auf dem Strahl ein Punkt je Programmpunkt: hohl = vorbei, gefüllt = kommt noch, golden = läuft gerade und steht auf einer eigenen Karte */
+.ablauf.eng{border-top:0;margin-top:10px}
+.ablauf.eng li,.ablauf.eng li.jetzt{position:relative;grid-template-columns:56px minmax(0,1fr);gap:0 30px;padding:11px 0;border:0;background:none;box-shadow:none}
+.ablauf.eng li::before{content:"";position:absolute;left:69px;top:0;bottom:0;width:2px;background:color-mix(in srgb,var(--ort) 45%,var(--grund))}.ablauf.eng li:first-child::before{top:21px}.ablauf.eng li:last-child::before{bottom:calc(100% - 21px)}.ablauf.eng li:only-child::before{display:none}
+.ablauf.eng li::after{content:"";position:absolute;left:64px;top:15px;width:12px;height:12px;border-radius:50%;background:var(--ort);box-shadow:0 0 0 4px var(--grund)}
+.ablauf.eng li.vorbei::after{background:var(--grund);box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--ort) 60%,var(--grund)),0 0 0 4px var(--grund)}
+.ablauf.eng li.jetzt::after{background:var(--gold);box-shadow:0 0 0 4px var(--grund),0 0 14px 5px rgba(255,217,138,.45)}
+.ablauf.eng li.jetzt>div:last-child{margin:-3px -4px -3px -12px;padding:10px 13px 12px;border:1.5px solid transparent;border-radius:16px;background:linear-gradient(var(--jetzt),var(--jetzt)) padding-box,var(--licht) border-box;color:var(--jetzt-tinte)}
+.ablauf.eng li.jetzt .kamera{right:2px;top:0}
 .ablauf.eng time{display:block;font-size:17px;line-height:1.25}
 .ablauf.eng time[data-wort]{font-size:13.5px;line-height:1.5;letter-spacing:-.01em;overflow-wrap:normal}
 .ablauf.eng h3{margin:0 0 1px;font-size:18px}
-.ablauf.eng p{color:color-mix(in srgb,var(--tinte) 62%,var(--tinte2))}
-.ablauf.eng .los{margin:0;color:var(--offen)}
-.ablauf.eng li.jetzt{padding-left:0;background:linear-gradient(90deg,var(--flaeche),transparent);box-shadow:-18px 0 0 var(--flaeche),inset 0 0 0 0 transparent;position:relative}
-.ablauf.eng li.jetzt::before{content:"";position:absolute;left:-18px;top:0;bottom:0;width:4px;background:var(--wasser)}
+.ablauf.eng p{color:color-mix(in srgb,var(--tinte) 62%,var(--tinte2))}.ablauf.eng li.jetzt p{color:var(--jetzt2)}
+.ablauf.eng .los,.ablauf.eng li.jetzt .los{margin:0;color:var(--offen)}
 .nadel{display:inline-flex;align-items:center;gap:3px;min-height:44px;margin:-7px -8px -12px -2px;padding-right:8px;font-size:13px;text-decoration:none}
 .nadel svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linejoin:round;flex:none}
 .ablauf.eng .fuss{margin-bottom:2px}
 .ablauf.eng details.war,.ablauf.eng details.war[open]{margin:0;padding:0;border:0;background:none;box-shadow:none}
-.ablauf.eng .war summary{min-height:44px;margin:-10px 0;padding:10px 46px 10px 0;justify-content:flex-start;gap:9px}
+.ablauf.eng .war summary{min-height:44px;margin:-10px 0;padding:10px 0;justify-content:flex-start;gap:9px}.ablauf.eng .mitfoto .war summary{padding-right:46px}
 .ablauf.eng .war[open] summary{margin-bottom:-9px}
 .ablauf.eng .war summary::after{width:7px;height:7px;margin:-3px 0 0}
 .ablauf.eng li.vorbei h3{padding:0;margin:0;color:var(--tinte2);font-weight:600}
 .ablauf.eng li.vorbei time{color:var(--tinte2)}
 .ablauf.eng li.vorbei:not(:has(details[open])) .nadel{display:none}
-/* Buchungen: zugeklappt Titel, Stand und Zeitraum */
-details.buchung{margin:0 0 8px;padding:0 14px;border-radius:11px;box-shadow:inset 4px 0 0 var(--b)}
+/* Buchungen: zugeklappt Titel, Stand und Zeitraum, links ein Strich in der Farbe des Ortes */
+details.planb.buchung{position:relative;margin:0 0 8px;padding:0 14px 0 20px;border-radius:16px}.buchung::before{content:"";position:absolute;left:8px;top:12px;height:32px;width:4px;border-radius:2px;background:var(--b)}
 .buchung .titel{display:block;font:700 18px/1.25 var(--schmal)}
 details.planb.buchung summary small{margin-top:1px;font:400 13.5px/1.4 var(--schrift)}
-.buchung .innen{border-top:1px solid var(--linie);padding-top:9px}
-/* Mehr: Liste und Umrechner passen zusammen auf einen Bildschirm */
-.mehr>.liste:first-child{border-top:0}
-.umrechner{margin-top:12px;padding:9px 14px 10px}.umrechner .rechner{grid-template-columns:1fr auto 1fr;gap:10px;align-items:end}.umrechner .rechner>span{padding-bottom:12px;color:var(--tinte2);font:700 20px/1.2 var(--schmal)}.umrechner p{margin:7px 0 0}
-.umrechner .rechner input{min-height:46px;font-size:22px}
+.buchung .innen{border-top:1px solid var(--rand);padding-top:9px}
+/* Felder und Auswahlknöpfe */
+.ausgabe input:not([type=checkbox]),.ausgabe select,.tagwahl select,form.neu input{border-color:var(--rand);border-radius:12px;background-color:var(--flaeche2)}
+.wahl button,.buch .wahl button{border-color:var(--rand);background:var(--flaeche2)}.buch .wahl button{border-radius:12px}.wahl button[aria-pressed=true]{background:var(--tinte);color:var(--grund);border-color:var(--tinte)}
+/* Leiste */
+@media (max-width:899px){.leiste svg{width:46px;height:27px;padding:2px 0;margin-bottom:1px;border-radius:14px}.leiste a[aria-current] svg{background:color-mix(in srgb,var(--link) 20%,transparent)}}
+/* Mehr: Kacheln und Umrechner passen zusammen auf einen Bildschirm */
+.mehr{padding-top:12px}
+.zeig{width:24px;height:24px;flex:none;fill:none;stroke:var(--link);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.wegnetz{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.wegnetz a{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:9px;min-width:0;min-height:92px;padding:12px 13px 11px;border:1px solid var(--rand);border-radius:18px;overflow:hidden;background:var(--flaeche);color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent}
+.wegnetz a>span:last-child{min-width:0}.wegnetz b,.geldzeile b{display:block;font:700 18px/1.15 var(--schmal)}.wegnetz small,.geldzeile small{display:block;margin-top:1px;font-size:13px;line-height:1.3;color:var(--hell);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wegnetz .not .zeig{stroke:var(--offen)}
+.koepfe{position:absolute;right:10px;top:10px;display:flex}.koepfe .tier{width:30px;height:30px;margin-left:-8px;box-shadow:0 0 0 2px var(--flaeche)}
+.vorschau{position:absolute;right:10px;top:10px;width:50px;height:38px;border-radius:10px;overflow:hidden;background:var(--linie)}.vorschau img{display:block;width:100%;height:100%;object-fit:cover}.vorschau img:not([src]){visibility:hidden}
+.geldzeile{display:flex;align-items:center;gap:12px;min-height:58px;margin-top:9px;padding:8px 15px;border:1px solid var(--rand);border-radius:18px 18px 0 0;background:var(--flaeche);color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent}.geldzeile>span{flex:1;min-width:0}.geldzeile strong{font:700 20px/1 var(--schmal);white-space:nowrap}
+:is(.wegnetz a,.geldzeile):active,:is(.wegnetz a,.geldzeile)[data-gedrueckt]{background:var(--druck)}
+.umrechner{border:1px solid var(--rand);border-top:0;border-radius:0 0 18px 18px;background:var(--flaeche)}
+.umrechner .rechner{grid-template-columns:minmax(0,1fr) 66px minmax(0,1fr);gap:0;align-items:center;padding:11px 15px 3px}.umrechner .rechner label{min-width:0;font-size:13px;color:var(--hell)}.umrechner .rechner label:last-child,.umrechner .rechner label:last-child input{text-align:right}
+.umrechner .rechner input{min-height:44px;height:44px;margin:0;padding:0;border:0;border-radius:0;background:none;font-size:31px}.umrechner .rechner input:focus{outline:none;box-shadow:inset 0 -2px 0 var(--link)}
+.umrechner .rechner>span{text-align:center;font-size:11.5px;line-height:1.3;color:var(--hell);white-space:nowrap}.umrechner .rechner svg{display:block;width:24px;height:24px;margin:0 auto 1px;fill:none;stroke:var(--link);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.schnellwahl{display:flex;gap:7px;padding:6px 15px 13px}.schnellwahl button{flex:1;min-width:0;min-height:40px;padding:0;border:0;border-radius:12px;background:var(--flaeche2);box-shadow:inset 0 0 0 1px var(--rand);color:var(--tinte);font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;cursor:pointer;-webkit-tap-highlight-color:transparent}.schnellwahl button:active{background:var(--druck)}
+@media (min-width:900px){.wegnetz{grid-template-columns:repeat(3,1fr)}}

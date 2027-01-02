@@ -104,6 +104,34 @@ const speicher = {
 const ortVon = id => I.orte.find(o => o.id === id);
 const nummer = id => I.orte.findIndex(o => o.id === id) + 1;   // Farbe je Ort nach Reihenfolge
 const farbe = id => `--b:var(--o-${nummer(id)})`;
+/* Der Kopf schimmert in der Farbe des Ortes, um den es auf der Seite geht: der gezeigte Tag, die gezeigte Station, sonst dort, wo wir heute sind */
+function ortFaerben() {
+  const [, s, a] = location.hash.split("/"), tag = I.tage.find(t => t.d === a) || I.tage.find(t => t.d === datum(jetzt())), id = s === "orte" && ortVon(a) ? a : tag?.ort;
+  document.documentElement.style.setProperty("--ort", id ? `var(--o-${nummer(id)})` : "var(--wasser)");
+}
+/* Wetter am Ort, klein oben rechts auf der heutigen Seite. Open-Meteo braucht keine Anmeldung und bekommt nur die gerundeten Koordinaten des Ortes.
+   Höchstens alle 30 Minuten, nach drei Stunden ohne neue Angabe verschwindet das Zeichen lieber, als etwas Altes zu behaupten */
+const WOLKE = '<path d="M7.500 18.500h9.300a3.900 3.900 0 0 0 .5-7.770 5.600 5.600 0 0 0-10.700-1.300A4.600 4.600 0 0 0 7.500 18.500z"/>', WETTER = {
+  sonne: '<circle cx="12" cy="12" r="4.300"/><path d="M12 2.800v2.300M12 18.900v2.300M2.800 12h2.300M18.900 12h2.300M5.500 5.500l1.600 1.600M16.900 16.900l1.600 1.600M18.500 5.500l-1.600 1.600M7.100 16.900l-1.600 1.600"/>', mond: '<path d="M19.500 14.300A8 8 0 0 1 9.700 4.500a8 8 0 1 0 9.800 9.800z"/>',
+  heiter: '<path d="M8.300 6.200V4.400M3.900 8.100L2.600 6.800M12.700 8.100L14 6.800M4.700 12.800a4 4 0 0 1 6.600-4.200"/><path d="M8.700 19.500h8.300a3.500 3.500 0 0 0 .4-6.970 5 5 0 0 0-9.500-1.100A4.100 4.100 0 0 0 8.700 19.500z"/>', wolken: WOLKE, nebel: '<path d="M4 8.500h16M6.500 12.500h11M4 16.500h16"/>',
+  regen: '<g transform="translate(0 -3)">' + WOLKE + '</g><path d="M8.500 18.300l-1 2.400M12.500 18.300l-1 2.400M16.500 18.300l-1 2.400"/>', gewitter: '<g transform="translate(0 -3)">' + WOLKE + '</g><path d="M12.800 13.500l-2.600 4h3.300l-2 3.800"/>' };
+const wetterArt = (c, tag) => c === 0 ? tag ? ["sonne", "sonnig"] : ["mond", "klar"] : c <= 2 ? tag ? ["heiter", "leicht bewölkt"] : ["mond", "leicht bewölkt"] : c === 45 || c === 48 ? ["nebel", "neblig"] : c >= 95 ? ["gewitter", "Gewitter"] : c >= 51 && c <= 67 ? ["regen", c < 60 ? "Nieselregen" : "Regen"] : c >= 80 && c <= 82 ? ["regen", "Schauer"] : ["wolken", "bewölkt"];
+const wetterOrt = () => ortVon(I.tage.find(t => t.d === datum(jetzt()))?.ort);
+function wetterZeichen() {
+  const o = wetterOrt(), w = speicher.lies("wetter"); if (!o || w?.o !== o.id || !isFinite(w.g) || Math.abs(Date.now() - w.t) > 3 * STD) return "";
+  const [art, wort] = wetterArt(w.c, w.tag); return `<span class="ecke" role="img" aria-label="Wetter in ${h(o.name)} gerade: ${Math.round(w.g)} Grad, ${wort}"><svg viewBox="0 0 24 24" aria-hidden="true">${WETTER[art]}</svg>${Math.round(w.g)}°</span>`;
+}
+function wetterZeigen() { const K = $(".kopf[data-wetter]"); if (!K) return; const neu = ohneFehler(wetterZeichen); if (K.zeichen === neu) return; K.zeichen = neu; K.querySelector(".ecke")?.remove(); K.insertAdjacentHTML("beforeend", neu); }
+let wetterZuletzt = 0;
+async function wetterHolen() {
+  const o = wetterOrt(), w = speicher.lies("wetter"); if (!o || document.hidden || window.VORSCHAU || (w?.o === o.id && Math.abs(Date.now() - w.t) < 30 * MIN) || Date.now() - wetterZuletzt < 5 * MIN) return; wetterZuletzt = Date.now();
+  const ab = new AbortController(), ende = setTimeout(() => ab.abort(), 9000);
+  try {
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${o.lat.toFixed(2)}&longitude=${o.lon.toFixed(2)}&current=temperature_2m,weather_code,is_day`, { signal: ab.signal, credentials: "omit", referrerPolicy: "no-referrer" }), c = r.ok && (await r.json()).current;
+    if (c && isFinite(c.temperature_2m)) { speicher.setz("wetter", { o: o.id, t: Date.now(), g: c.temperature_2m, c: c.weather_code, tag: c.is_day }); wetterZeigen(); }
+  } catch { /* ohne Netz eben ohne Wetter */ } finally { clearTimeout(ende); }
+}
+setInterval(() => { if (I) { ohneFehler(wetterZeigen); wetterHolen(); } }, 60000); document.addEventListener("visibilitychange", () => { if (I) wetterHolen(); });
 const karteLink = q => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}${I.karten?.[q] ? "&query_place_id=" + I.karten[q] : ""}`;
 const extern = u => /^https?:/.test(u);
 /* Tickets sind Dokumente, keine Links: Blatt-Zeichen und kleines PDF-Etikett */
@@ -393,7 +421,7 @@ function seiteHeute(arg) {
   const tag = I.tage.find(t => t.d === d), ort = ortVon(tag.ort), aktiv = laufend(tag, n), leiste = tagLeiste(d, heute), kamera = !!I.familie && d <= heute;          // Fotos gibt es nur für heute und vergangene Tage
   const kopfzeile = `${langDatum(d)}${ort ? ", " + ort.name : ""}`;
   const hotel = I.buchungen.find(b => b.art === "Hotel" && b.ort === tag.ort), fahrt = I.fahrten.find(f => f.d === d) || (d === heute || vorher ? I.fahrten.find(f => f.d > d) : null);
-  return `<header class="kopf"><div class="breite" style="padding-bottom:10px"><p style="margin:0 0 4px">${h(kopfzeile)}</p><h1>${h(tag.titel)}</h1><p>${h(tag.kurz)}</p>${gezeitenBild(tag)}</div></header>${leiste}
+  return `<header class="kopf"${d === heute ? " data-wetter" : ""}><div class="breite" style="padding-bottom:10px"><p style="margin:0 0 4px">${h(kopfzeile)}</p><h1>${h(tag.titel)}</h1><p>${h(tag.kurz)}</p>${gezeitenBild(tag)}</div></header>${leiste}
   <main class="breite">
     ${!vorher && d === heute ? nochOffen(d) : ""}
     <h2 class="nurton">${d === heute ? "Heute" : "Ablauf"}</h2>
@@ -519,7 +547,7 @@ function seiteRoute() {
 const sterne = e => { const n = saldo(e); return n >= 10 ? 3 : n >= 6 ? 2 : n >= 3 ? 1 : 0; };
 const sternBild = n => n ? `<span class="sterne" role="img" aria-label="${n === 1 ? "ein Stern" : n + " Sterne"}">${"★".repeat(n)}</span> ` : "";
 const nachSternen = l => [...l].sort((a, b) => sterne(b) - sterne(a) || saldo(b) - saldo(a) || wert(b) - wert(a) || (a.min || 99) - (b.min || 99));
-const tippOrte = () => `<ul class="liste">${I.orte.map(o => `<li><a href="#/orte/${o.id}"><span class="band" style="${farbe(o.id)};margin:0;height:52px;width:8px"></span><span class="mitte"><b>${h(o.name)}</b><span class="leise tab">${spanne(o)}${I.tage.some(t => t.ort === o.id && t.d === datum(jetzt())) ? ', <span class="marke ja">hier seid ihr gerade</span>' : ""}</span><span class="leise">${nachSternen(o.empfehlungen.filter(e => e.plan !== "nein")).slice(0, 3).map(e => h(kurzName(e))).join(", ")}</span></span></a></li>`).join("")}</ul>`;
+const tippOrte = () => `<ul class="liste stationen">${I.orte.map(o => `<li style="${farbe(o.id)}"><a href="#/orte/${o.id}"><span class="mitte"><b>${h(o.name)}</b><span class="leise tab">${spanne(o)}${I.tage.some(t => t.ort === o.id && t.d === datum(jetzt())) ? ', <span class="marke ja">hier seid ihr gerade</span>' : ""}</span><span class="leise">${nachSternen(o.empfehlungen.filter(e => e.plan !== "nein")).slice(0, 3).map(e => h(kurzName(e))).join(", ")}</span></span></a></li>`).join("")}</ul>`;
 const grundlage = () => `<p><b>Quellen.</b> Vor der Reise habe ich Videos, Blogs und Foren ausgewertet und gezählt, wer etwas empfiehlt und wer abrät. ★★★ heißt: mindestens zehn Quellen raten dazu, ★★ sechs, ★ drei. Gegenstimmen sind abgezogen. Einige Lokale und Cafés kenne ich nur über Google-Bewertungen, dort steht dann die Note.</p>
   <p><b>Lücken.</b> Vollständig ist das nicht. Was niemand erwähnt hat oder ganz neu ist, fehlt. ${h(I.meta.methode)}</p>`;
 const seiteOrte = () => `${kopf("Tipps", "Was in jeder Gegend am häufigsten empfohlen wird.")}${baender()}<main class="breite"><div style="height:18px"></div>${tippOrte()}
@@ -579,7 +607,7 @@ function seiteOrt(id, tag) {
 }
 const flugReihe = f => `<a class="reihe fahrt" href="#/heute/${f.d}"><span class="tab leise wann">${kurzDatum(f.d)}</span><span class="mitte"><b>${h(f.von)} → ${h(f.nach)}</b><small>${h(f.text)}</small><small><span class="marke fest">gebucht</span></small></span></a>`;
 const seiteFahrten = () => `${kopf("Fahrten", "Preis für euch beide, Dauer von Hotel zu Hotel. Antippen zeigt Ticket, Alternativen und Plan B.")}<main class="breite"><div style="height:10px"></div>
-  ${flugReihe(I.fluege[0])}${I.fahrten.map(fahrtReihe).join("")}${flugReihe(I.fluege[1])}
+  <div class="rubriken">${flugReihe(I.fluege[0])}${I.fahrten.map(fahrtReihe).join("")}${flugReihe(I.fluege[1])}</div>
   <h2>Tickets kaufen</h2><div class="karte"><p>${h(I.fahrthinweis)}</p></div></main>`;
 
 function seiteTauchen() {
@@ -591,11 +619,13 @@ function seiteTauchen() {
     ${T.dritter.details.map(([t, l]) => `<details class="planb"><summary><span>${h(t)}</span></summary><div class="innen">${punkteListe(l)}</div></details>`).join("")}
     <h2>Tauchplätze je Ort</h2><p>${h(T.fazit)}</p>${T.orte.map(o => `<details class="planb" id="t-${o.ort}" style="${farbe(o.ort)}"${o.urteil === "nein" ? "" : " open"}><summary><span><small><span class="marke ${o.urteil}">${h(o.label)}</span></small>${h(ortVon(o.ort).name)}</span></summary><div class="innen"><p>${h(o.text)}</p>${o.plaetze.map(([n, e, d, w]) => `<div class="option"><div class="oben"><h3>${h(n)}</h3><span class="leise klein">${h(e)}</span></div><p class="klein leise">${h(d)}</p><p>${h(w)}</p></div>`).join("")}</div></details>`).join("")}
     <h2>Reserve, falls es nicht klappt</h2><div class="karte">${T.reserve.map(([n, p, t], i) => `<div class="option"${i ? "" : ' style="border:0;padding-top:0"'}><div class="oben"><h3>${h(n)}</h3><span class="preis">${h(p)}</span></div><p>${h(t)}</p></div>`).join("")}</div>
-    <h2>Regeln</h2><div class="karte">${punkteListe(T.regeln)}</div><details><summary>Quellen (${T.quellen.length})</summary><div class="innen"><ul class="quellen">${T.quellen.map(([n, a, u]) => `<li>${verweis(n, u)} <span class="leise">${h(a)}</span></li>`).join("")}</ul></div></details></main>`;
+    <h2>Regeln</h2><div class="karte">${punkteListe(T.regeln)}</div><div class="rubriken"><details><summary>Quellen (${T.quellen.length})</summary><div class="innen"><ul class="quellen">${T.quellen.map(([n, a, u]) => `<li>${verweis(n, u)} <span class="leise">${h(a)}</span></li>`).join("")}</ul></div></details></div></main>`;
 }
-const rechner = () => `<div class="karte umrechner"><div class="rechner"><label>Baht<input id="thb" inputmode="decimal" value="1000" autocomplete="off"></label><span aria-hidden="true">=</span><label>Euro<input id="eur" inputmode="decimal" value="${(1000 / I.meta.kurs).toFixed(2).replace(".", ",")}" autocomplete="off"></label></div><p class="klein leise">Umrechner: 1 Euro = ${String(I.meta.kurs).replace(".", ",")} Baht</p></div>`;
+const TAUSCH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h13.500M15 5.500L18.500 9 15 12.500M19 15H5.500M9 11.500L5.500 15 9 18.500"/></svg>';
+const rechner = () => `<div class="rechner"><label>Baht<input id="thb" inputmode="decimal" value="1000" autocomplete="off"></label><span>${TAUSCH}1 € = ${String(I.meta.kurs).replace(".", ",")}</span><label>Euro<input id="eur" inputmode="decimal" value="${(1000 / I.meta.kurs).toFixed(2).replace(".", ",")}" autocomplete="off"></label></div>
+  <div class="schnellwahl" role="group" aria-label="Betrag in Baht wählen">${[100, 500, 1000, 5000].map(n => `<button type="button" data-baht="${n}">${n.toLocaleString("de-DE")}</button>`).join("")}</div>`;
 const notfall = () => `<div class="karte"><dl>${I.notfall.map(([a, b, l, x]) => `<dt>${h(a)}</dt><dd>${l ? `<a href="${h(l)}"><b class="tab">${h(b)}</b></a>` : h(b)}${x ? `<br><span class="klein leise">${h(x)}</span>` : ""}</dd>`).join("")}</dl><p class="fuss" style="margin-top:6px">${verweis("Krankenhaus in der Nähe suchen", karteLink("hospital"))}</p></div>`;
-const seitePraktisch = () => `${kopf("Praktisch", "Geld, Netz, Roller, Regeln.", "", ["Mehr", "#/mehr"])}<main class="breite"><h2>Nachschlagen</h2>${I.praktisch.map(p => `<details id="${p.id}"><summary>${h(p.titel)}</summary><div class="innen">${punkteListe(p.punkte)}</div></details>`).join("")}<h2>Notfall</h2>${notfall()}</main>`;
+const seitePraktisch = () => `${kopf("Praktisch", "Geld, Netz, Roller, Regeln.", "", ["Mehr", "#/mehr"])}<main class="breite"><h2>Nachschlagen</h2><div class="rubriken">${I.praktisch.map(p => `<details id="${p.id}"><summary>${h(p.titel)}</summary><div class="innen">${punkteListe(p.punkte)}</div></details>`).join("")}</div><h2>Notfall</h2>${notfall()}</main>`;
 const seiteNotfall = () => `${kopf("Notfall", "Bei Verletzungen zuerst 1669, danach die Versicherung.", "", ["Mehr", "#/mehr"])}<main class="breite"><div style="height:18px"></div>${notfall()}
   <h2>Eure Unterkünfte</h2><div class="karte"><dl>${I.buchungen.filter(b => b.art === "Hotel" && b.tel).map(b => `<dt>${h(ortVon(b.ort).name)}</dt><dd>${h(b.titel)}<br><a href="tel:${h(b.tel)}">${h(b.tel)}</a></dd>`).join("")}</dl></div></main>`;
 const seiteBuchungen = () => `${kopf("Buchungen", "Antippen zeigt Nummer, Zeiten und Adresse. PINs stehen nur in den Bestätigungsmails.", "", ["Mehr", "#/mehr"])}<main class="breite"><div style="height:18px"></div>${ticketListe()}${I.buchungen.map(b => buchungKarte(b)).join("")}</main>`;
@@ -944,15 +974,33 @@ function seiteFinanzen() {
   <details class="planb" style="margin-top:22px" data-name="regeln"><summary>So wird gerechnet</summary><div class="innen"><ul class="hinweise"><li><b>Offen</b> ist, was jeder bezahlt hat, minus seinen eigenen Anteil. Gemeinsame Ausgaben teilt ihr je zur Hälfte.</li><li><b>Unser Bargeld:</b> Die Abhebung wird einmal geteilt, danach gehört euch jeder Schein zur Hälfte. Gemeinsames Essen davon müsst ihr nicht eintragen. Kauft einer davon etwas nur für sich, tragt es mit „Unser Bargeld“ und „Nur ${h(P[0])}“ oder „Nur ${h(P[1])}“ ein.</li><li><b>Ausgleich</b> tragt ihr ein, wenn einer dem anderen Schulden zurückzahlt. Das ist keine neue Ausgabe.</li><li><b>Schon erledigt</b> heißt: Diese eine Ausgabe ist zwischen euch geklärt, zum Beispiel gleich per PayPal erstattet. Sie zählt zu euren Ausgaben, wird aber nicht mehr verrechnet.</li><li>Baht rechnet die App mit ${String(I.meta.kurs).replace(".", ",")} THB je Euro um. Kennt ihr den Betrag vom Konto, tragt lieber den in Euro ein.</li>${bald.length ? `<li>Schon eingerechnet, obwohl noch nicht abgebucht: ${bald.map(e => `${h(e.t)}, ${geld(e.c)}`).join("; ")}.</li>` : ""}<li>Die Buchungen bis ${h(I.finanzen.stand)} stammen aus eurer Zahlungsliste. Auch sie lassen sich ändern oder löschen.</li></ul></div></details></main>`;
 }
 
-/* Reihenfolge für den Daumen: Auf dem iPhone ist unten am besten zu erreichen. Darum steht das Geld (Ausgaben, Umrechner) direkt über der Leiste, nach oben wird es seltener.
+/* ---------- Mehr ----------
+   Kacheln mit aktueller Angabe. Reihenfolge für den Daumen: Auf dem iPhone ist unten am besten zu erreichen, darum steht das Geld (Ausgaben, Umrechner) direkt über der Leiste, nach oben wird es seltener.
    Ganz oben der Notfall, weil man ihn dort zuerst sieht. Was man unterwegs kaum noch braucht, kommt nach dem Umrechner */
-const MEHR = () => [["notfall", "Notfall", "Nummern und Unterkünfte"], ["praktisch", "Praktisch", "Geld, Internet, Roller, Regeln, Einreise"], ["tauchen", "Tauchen", "Kurs, Tauchschulen, Tauchplätze"], ["buchungen", "Buchungen", "Tickets, Flüge, Unterkünfte, Roller"],
-  ...(I.gaeste ? [["gaeste", "Fankurve", "Wer mitliest, Reisefieber und Daumen"]] : []), ...(I.familie ? [["fotos", "Unsere Fotos", "Alle Bilder ansehen, ändern, löschen"]] : []), ["finanzen", "Finanzen", "Ausgaben eintragen, wer schuldet wem"]];
-const mehrListe = l => `<ul class="liste">${l.map(([a, b, c]) => `<li><a href="#/${a}"><span class="mitte"><b>${b}</b><span class="leise">${c}</span></span></a></li>`).join("")}</ul>`;
+const WEGSYM = { notfall: '<path d="M12 21s-7.500-3.800-7.500-9.800V5.800L12 3l7.500 2.800v5.400c0 6-7.500 9.800-7.500 9.800z"/><path d="M12 8.300v6M9 11.300h6"/>', praktisch: '<circle cx="12" cy="12" r="8.800"/><path d="M15.700 8.300l-2.200 5.200-5.200 2.200 2.200-5.200z"/>', gaeste: '<path d="M8 4h8v5.500a4 4 0 0 1-8 0zM8 5.500H4.500c0 3 1.400 4.800 3.800 5.200M16 5.500h3.500c0 3-1.400 4.800-3.800 5.200M12 13.500V17M8.500 20.300h7M10 17h4v3.300h-4z"/>',
+  fotos: '<rect x="3.500" y="5" width="17" height="14" rx="2.800"/><circle cx="8.800" cy="9.800" r="1.500"/><path d="M4 17.300l4.800-4.300 3.400 2.600 3.600-3.300 4.700 4.200"/>', finanzen: '<path d="M4 7v10a2 2 0 0 0 2 2h12.500a1.500 1.500 0 0 0 1.500-1.500v-8A1.500 1.500 0 0 0 18.500 8H5.300A1.300 1.300 0 0 1 4 6.700 1.700 1.700 0 0 1 5.700 5H17"/><path d="M16.300 13.500h.01" stroke-width="2.600"/>' };
+const wegSym = k => `<svg class="zeig" viewBox="0 0 24 24" aria-hidden="true">${WEGSYM[k] || SYM[k]}</svg>`;
+const tagWort = (d, n = jetzt()) => d === datum(n) ? "heute" : d === datum(n + TAGMS) ? "morgen" : kurzDatum(d);
+/* Alle Daten in einer Zeitangabe wie „Di 05.01. 15:00 bis Sa 09.01.“, mit Uhrzeit, falls sie direkt dabeisteht */
+const datenAus = z => [...z.matchAll(/(\d\d)\.(\d\d)\.(?: (?:ab )?(\d\d:\d\d))?/g)].map(m => ({ d: `${I.tage[0].d.slice(0, 4)}-${m[2]}-${m[1]}`, u: m[3] || "" }));
+function naechsteBuchung(n = jetzt()) {                                                 // was als Nächstes beginnt. Ohne Uhrzeit gilt es den ganzen Tag
+  const l = I.buchungen.filter(b => b.art !== "Parken").map(b => ({ b, ...datenAus(b.zeit)[0] })).filter(x => x.d).map(x => ({ ...x, ms: zeitMs(`${x.d} ${x.u || "23:59"}`) })).filter(x => x.ms >= n).sort((x, y) => x.ms - y.ms)[0];
+  return l ? `${{ Event: "Konzert", Tauchen: "Tauchkurs" }[l.b.art] || l.b.art}, ${tagWort(l.d, n)}${l.u ? " " + l.u : ""}` : "Flüge, Hotels, Roller";
+}
+function tauchStand(n = jetzt()) { const l = datenAus(I.buchungen.find(b => b.art === "Tauchen")?.zeit || "").map(x => x.d), heute = datum(n); return !l.length || heute > l.at(-1) ? "Plätze und Regeln" : heute < l[0] ? `Kurs ab ${kurzDatum(l[0])}` : "Heute ist Kurstag"; }
+function mehrNetz() {
+  const kachel = (ziel, titel, text, dazu = "") => `<a href="#/${ziel}"${ziel === "notfall" ? ' class="not"' : ""}>${wegSym(ziel)}${dazu}<span><b>${titel}</b><small>${h(text)}</small></span></a>`, fans = I.gaeste ? ohneFehler(gaesteStand, []).filter(x => x.platz) : [], vorn = fans.filter(x => x.platz === 1).map(x => x.n), bilder_ = I.familie ? familienListe("f") : [], B = bilanz(alleAusgaben());
+  return `<div class="wegnetz">${kachel("notfall", "Notfall", "Nummern, Hotels")}${kachel("praktisch", "Praktisch", "Geld, Netz, Regeln")}${kachel("tauchen", "Tauchen", ohneFehler(tauchStand))}${kachel("buchungen", "Buchungen", ohneFehler(naechsteBuchung))}
+    ${I.gaeste ? kachel("gaeste", "Fankurve", vorn.length ? `Vorn: ${vorn.length > 2 ? `${vorn[0]} und ${vorn.length - 1} weitere` : vorn.join(" und ")}` : "Wer mitliest", fans.length ? `<span class="koepfe" aria-hidden="true">${fans.slice(0, 3).map(x => tierBild(x.a)).join("")}</span>` : "") : ""}${I.familie ? kachel("fotos", "Unsere Fotos", bilder_.length ? `${bilder_.length} ${bilder_.length === 1 ? "Bild" : "Bilder"}` : "Noch keine", bilder_.length ? `<span class="vorschau" aria-hidden="true"><img data-foto="${h(bilder_.at(-1).id)}" alt=""></span>` : "") : ""}</div>
+    <a class="geldzeile" href="#/finanzen">${wegSym("finanzen")}<span><b>Finanzen</b><small>${h(schuldSatz(B))}</small></span>${B.offen ? `<strong class="tab">${geld(B.offen)}</strong>` : ""}</a>`;
+}
+function mehrZeigen() { const K = $("#mehr-netz"); if (!K) return; const neu = ohneFehler(mehrNetz); if (K.bild !== neu) { K.bild = neu; K.innerHTML = neu; } bilderLaden(K); }
+const heimUhr = () => new URLSearchParams(location.search).has("zeit") ? uhr(jetzt() - 6 * STD) : new Date().toLocaleTimeString("de-DE", { timeZone: I.meta.zone_vor, hour: "2-digit", minute: "2-digit" });
+setInterval(() => { const z = $("#heimzeit"); if (z && !document.hidden) z.textContent = heimUhr(); }, 5000);
 function seiteMehr() {
   const m = document.documentElement.dataset.modus || "auto";
-  return `${kopf("Mehr")}<main class="breite mehr">${mehrListe(MEHR())}${rechner()}
-    <h2>Seltener gebraucht</h2>${mehrListe([["heute/vorher", "Vorher", "Offene To-dos und Packliste"]])}
+  return `<header class="kopf"><div class="breite"><h1>Mehr</h1></div><span class="ecke"><small>Zu Hause</small><span id="heimzeit">${heimUhr()}</span></span></header><main class="breite mehr"><div id="mehr-netz"></div><div class="umrechner">${rechner()}</div>
+    <h2>Seltener gebraucht</h2><ul class="liste"><li><a href="#/heute/vorher"><span class="mitte"><b>Vorher</b><span class="leise">Offene To-dos und Packliste</span></span></a></li></ul>
     <details class="planb"><summary>Wo finde ich was?</summary><div class="innen"><dl><dt>Heute</dt><dd>Der Plan für einen Tag, mit Gezeiten und Plan B. Ganz links steht „Vorher“ mit To-dos und Packliste.</dd><dt>Überblick</dt><dd>Die ganze Reise auf einen Blick: Karte, Orte, Hotels, Tage.</dd><dt>Tipps</dt><dd>Was sich an einem Ort lohnt, wenn ihr Ideen sucht.</dd><dt>Fahrten</dt><dd>Wie ihr zum nächsten Ort kommt und wo ihr Tickets kauft.</dd><dt>Mehr</dt><dd>Umrechner, Finanzen, Fotos, Buchungen und alles zum Nachschlagen.</dd></dl></div></details>
     <h2>Darstellung</h2><div class="wahl" role="group" aria-label="Darstellung">${[["auto", "Wie das Gerät"], ["hell", "Hell"], ["dunkel", "Dunkel"]].map(([k, t]) => `<button type="button" data-modus="${k}" aria-pressed="${k === m}">${t}</button>`).join("")}</div>
     <h2>Über diese Seite</h2><p class="leise">Stand ${h(I.meta.stand)}. Funktioniert auch ohne Netz, sobald sie einmal geöffnet war. Gezeiten haben eine Unsicherheit von 20 bis 30 Minuten.</p>${window.VORSCHAU ? "" : '<p><button type="button" class="link" id="sperren">Auf diesem Gerät sperren</button></p>'}</main>`;
@@ -980,7 +1028,7 @@ function gaesteZeigen() {
   const G = $("#gaeste"); if (!G) return; const V = document.createElement("template"); V.innerHTML = ohneFehler(gaesteInnen); const alt = G.querySelector(".buehne"), neu = V.content.querySelector(".buehne"), bild = neu?.outerHTML || "";
   if (alt && neu && G.bild === bild) { while (alt.nextSibling) alt.nextSibling.remove(); neu.remove(); G.append(V.content); } else G.replaceChildren(V.content); G.bild = bild;
 }
-setInterval(() => { if (I?.gaeste && !document.hidden && $("#gaeste")) gaesteHolen(); }, 60000);
+setInterval(() => { if (I?.gaeste && !document.hidden && $("#gaeste, #mehr-netz")) gaesteHolen(); }, 60000);
 async function gaesteHolen() {
   const A = I.gaeste; if (!A) return;
   try {
@@ -988,7 +1036,7 @@ async function gaesteHolen() {
     if (!r.ok && r.status !== 404) throw new Error("Antwort " + r.status);
     speicher.setz("gaeste", r.ok ? await auspacken(A, (await r.json()).content) : {}); gaesteFehler = false;
   } catch { gaesteFehler = true; }
-  gaesteZeigen(); familieZeigen();
+  gaesteZeigen(); mehrZeigen(); familieZeigen();
 }
 let gaesteZuletzt = 0;                                                              // neue Daumen nachsehen, höchstens einmal je Minute
 function daumenHolen() { if (!I?.gaeste || document.hidden || !$("#familie") || Date.now() - gaesteZuletzt < 60000) return; gaesteZuletzt = Date.now(); gaesteHolen(); }
@@ -1018,14 +1066,14 @@ function zeigen(ev) {
 }
 function malen(ev, war) {
   if (ev) bearbeitet = offen = "";
-  gezeichnet = jetzt();
+  gezeichnet = jetzt(); ohneFehler(ortFaerben);
   const [, s = "heute", arg, arg2] = (location.hash || "#/heute").split("/"), seite = SEITEN[s] ? s : "heute";
   const breit = matchMedia("(min-width:900px)").matches, aktiv = NAV.some(n => n[0] === seite && (breit || !n[2])) ? seite : "mehr";
   document.body.innerHTML = `${SEITEN[seite](arg, arg2)}<nav class="leiste" aria-label="Bereiche"><div>${NAV.map(([id, t, k]) => `<a href="#/${id}"${k ? ` class="${k}"` : ""}${id === aktiv ? ' aria-current="page"' : ""}><svg viewBox="0 0 24 24" aria-hidden="true">${SYM[id]}</svg>${t}</a>`).join("")}</div></nav>`;
   const el = seite === "fahrten" && arg ? document.getElementById(arg) : seite === "tauchen" && arg ? document.getElementById("t-" + arg) : seite === "orte" && arg2 && ev ? document.getElementById("v-" + arg2) || $("#umkreis") : null;
   if (war?.auf) document.querySelectorAll("details:not(.war)").forEach((d, i) => { d.open = !!war.auf[i]; });
   if (war) scrollTo(0, war.y || 0); else if (el) { for (let d = el.closest("details"); d; d = d.parentElement.closest("details")) d.open = true; el.scrollIntoView(); } else if (ev) scrollTo(0, 0);
-  auswahl = []; familieZeigen(); ticketZeigen(); daumenHolen();
+  auswahl = []; familieZeigen(); ticketZeigen(); daumenHolen(); ohneFehler(wetterZeigen); wetterHolen(); if (seite === "mehr") { mehrZeigen(); if (I.gaeste && Date.now() - gaesteZuletzt > 60000) { gaesteZuletzt = Date.now(); gaesteHolen(); } }
   const t = $(".tage [aria-current]"); if (t) t.parentElement.scrollLeft = t.offsetLeft - t.parentElement.clientWidth / 2 + 25;
   gezeitenZeiger();
 }
@@ -1085,6 +1133,7 @@ addEventListener("click", e => {
     $(`form.neu[data-liste="${b.dataset.neu}"] input`).focus();
   }
   if (b.dataset.weg) { const e = geteilt()[b.dataset.weg]; if (e?.[2] && confirm(`${e[2].v === "f" ? (e[2].m ? "Dieses Video" : "Dieses Foto") : `„${e[2].t}“`} ${e[2].v ? "auch bei der Familie " : I.abgleich ? "für euch beide " : ""}löschen?`)) { if (e[2].v === "f") fotoLoeschen(b.dataset.weg, e[2].m?.[0]); setzGeteilt(b.dataset.weg, [0, Date.now(), { w: 1 }]); b.closest("dialog")?.close(); hakenZeigen(); if (e[2].v === "f") familieMelden("Gelöscht. Bei der Familie verschwindet es in wenigen Minuten."); } }
+  if (b.dataset.baht) { $("#thb").value = b.dataset.baht; $("#thb").dispatchEvent(new Event("input", { bubbles: true })); return; }
   if (b.dataset.modus) { modus(b.dataset.modus); speicher.setz("modus", b.dataset.modus); zeigen(); }
   if (b.id === "sperren") schluesselLoeschen().then(() => location.reload());
 });
@@ -1128,7 +1177,7 @@ function hakenZeigen() {
     const bild = x => [...x.children].map(li => { const c = li.querySelector("[data-haken]"); return c ? c.dataset.id + (x === neu ? c.defaultChecked : c.checked) + li.textContent : "x" + li.textContent; }).join();
     if (bild(neu) !== bild(u)) { u.replaceChildren(...neu.childNodes); if (aktiv) [...u.querySelectorAll("input")].find(c => c.dataset.id === aktiv)?.focus(); }
   });
-  const G = $("#geld"); if (G) { const neu = geldInnen(); if (G.dataset.bild !== neu) { const name = d => d.dataset.name, auf = [...G.querySelectorAll("details[open]")].map(name); G.innerHTML = neu; G.dataset.bild = neu; G.querySelectorAll("details:not(.war)").forEach(d => { d.open = auf.includes(name(d)); }); } const F = $("#buch-folge"); if (F) F.innerHTML = buchFolge(); $("#schuld").innerHTML = schuldInnen(); }
+  mehrZeigen(); const G = $("#geld"); if (G) { const neu = geldInnen(); if (G.dataset.bild !== neu) { const name = d => d.dataset.name, auf = [...G.querySelectorAll("details[open]")].map(name); G.innerHTML = neu; G.dataset.bild = neu; G.querySelectorAll("details:not(.war)").forEach(d => { d.open = auf.includes(name(d)); }); } const F = $("#buch-folge"); if (F) F.innerHTML = buchFolge(); $("#schuld").innerHTML = schuldInnen(); }
   document.querySelectorAll("[data-tun]").forEach(x => { const neu = listenTun(x.dataset.tun); if (x.dataset.bild !== neu) { const auf = x.querySelector("details")?.open; x.innerHTML = neu; x.dataset.bild = neu; if (auf && x.querySelector("details")) x.querySelector("details").open = true; } });
   document.querySelectorAll("[data-zahl]").forEach(z => { z.textContent = zahlText(z.dataset.zahl); });
   familieZeigen();
