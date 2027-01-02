@@ -230,6 +230,13 @@ addEventListener("click", e => {
   const s = e.target.closest("summary"), d = s?.parentElement; if (!d || e.defaultPrevented) return;
   e.preventDefault(); if (!d.dataset.klappt) klappen(d, !d.open);
 });
+/* Videos auf dem iPhone: In Apps vom Home-Bildschirm bleibt seit iOS 26 beim ersten Start manchmal das Standbild stehen (WebKit 300990), bis jemand im Video springt. Diesen Sprung macht die App deshalb nach jedem ersten Start selbst, um drei Hundertstel zurück und damit unsichtbar. Kommen danach keine neuen Bilder an, springt sie noch bis zu zweimal ganz an den Anfang. */
+function filmPflegen(v) {
+  let bilder = 0, mal = 0; const zaehlt = !!v.requestVideoFrameCallback, zaehl = () => { bilder++; if (v.isConnected) v.requestVideoFrameCallback(zaehl); }; if (zaehlt) v.requestVideoFrameCallback(zaehl);
+  const stups = () => { mal++; v.removeAttribute("poster"); v.currentTime = mal > 1 ? 0 : Math.max(0, v.currentTime - .03); const da = bilder; if (zaehlt && mal < 3) setTimeout(() => { if (v.isConnected && !v.paused && !v.ended && bilder - da < 3) stups(); }, 1000); };
+  const los = () => { if (v.paused || v.currentTime < .05) return; v.removeEventListener("timeupdate", los); stups(); }; v.addEventListener("timeupdate", los);
+  v.addEventListener("playing", () => setTimeout(() => { if (!mal && v.isConnected && !v.paused && !v.ended) { v.removeEventListener("timeupdate", los); stups(); } }, 1200), { once: true });                  // auch die Zeit steht
+}
 const ruf = n => n ? `<a href="tel:${h(n)}">Anrufen</a>` : "";
 const HALT = { fest: "gebucht", vorab: "vorher buchen", vortag: "vor Ort am Vortag kaufen", online: "online buchen", vorort: "vor Ort klären", angefragt: "angefragt", option: "wenn ihr mögt" };
 
@@ -654,7 +661,7 @@ function familieInnen(d) {
   const l = familienPunkte(d), da = familienListe("f", d), f = [...da, ...nochNichtOben(d, da)], drin = new Set(l.filter(p => !p.raus).map(p => p.id)), rest = f.filter(x => !drin.has(x.p)), w = warteschlange.filter(q => q.d === d);
   const knopf = (art, p, text) => `<button type="button" class="link" data-${art}="${h(p.id)}" aria-label="${h(p.t)}: ${text}">${text}</button>`;
   return `<ul class="punkte">${l.map(p => `<li data-p="${h(p.id)}"${p.raus ? ' class="raus"' : ""}><time class="tab">${h(p.z)}</time><div><b>${h(p.t)}</b>${p.raus ? "<small>Sieht die Familie nicht mehr.</small>" : p.plan ? "" : `<small>${p.z ? "von euch ergänzt" : "Nachricht von euch, steht ganz oben"}</small>`}<div class="tun">${p.raus ? knopf("rein", p, "Zurückholen") : knopf("punkt", p, "Foto/Video") + (p.plan ? knopf("raus", p, "Findet nicht statt") : knopf("weg", p, "Löschen"))}</div>${p.raus ? "" : kacheln(f.filter(x => x.p === p.id))}</div></li>`).join("")}</ul>
-    ${rest.length ? `<div class="rest"><b>Ohne bestimmten Punkt</b>${kacheln(rest)}</div>` : ""}${f.length ? '<p class="leise klein">Falsches Bild? Das × löscht es, auch bei der Familie. Ein Tipp aufs Bild ordnet es einem Punkt zu oder gibt ihm eine Beschriftung. ${verweis("Alle Fotos der Reise", "#/fotos")}</p>' : ""}${w.length ? `<p class="leise klein">${medien(w)} ${w.length === 1 ? "ist" : "sind"} noch nicht hochgeladen. Das passiert von selbst, sobald Netz da ist.</p>` : ""}`;
+    ${rest.length ? `<div class="rest"><b>Ohne bestimmten Punkt</b>${kacheln(rest)}</div>` : ""}${f.length ? `<p class="leise klein">Falsches Bild? Das × löscht es, auch bei der Familie. Ein Tipp aufs Bild ordnet es einem Punkt zu oder gibt ihm eine Beschriftung. ${verweis("Alle Fotos der Reise", "#/fotos")}</p>` : ""}${w.length ? `<p class="leise klein">${medien(w)} ${w.length === 1 ? "ist" : "sind"} noch nicht hochgeladen. Das passiert von selbst, sobald Netz da ist.</p>` : ""}`;
 }
 const familieZahl = d => { const e = familienListe("e", d).length, f = familienListe("f", d); return [e && `${e} ${e === 1 ? "eigener Punkt" : "eigene Punkte"}`, f.length && medien(f).replace("Ein ", "1 ").replace("ein ", "1 ")].filter(Boolean).join(", ") || "Tag anpassen, Fotos und Videos zeigen"; };
 const STAND = "Nach dem Auswählen könnt ihr etwas dazuschreiben. Schneller geht es oben im Plan: Kamera am Programmpunkt antippen.";
@@ -695,7 +702,7 @@ function fotoBearbeiten(id) {
   D.innerHTML = `<form class="ausgabe foto" data-id="${h(id)}">${x.m ? `<video controls playsinline aria-label="Das ausgewählte Video"></video><p class="leise klein" role="status">Video wird geladen …</p>` : '<img alt="Das ausgewählte Foto">'}<label>Gehört zu<select name="p"><option value="">keinem bestimmten Punkt</option>${P.map(p => `<option value="${h(p.id)}"${p.id === x.p ? " selected" : ""}>${h([p.z, p.t].filter(Boolean).join(" "))}</option>`).join("")}</select></label>
     <label>Beschriftung, freiwillig<input name="b" type="text" maxlength="${TEXTMAX}" autocomplete="off" placeholder="z. B. Abendessen am Strand" value="${h(x.b || "")}"></label><button class="knopf">Speichern</button><div class="paar"><button type="button" class="link rot" data-weg="${h(id)}">${x.m ? "Video" : "Foto"} löschen</button><button type="button" class="link" data-zu>Abbrechen</button></div></form>`;
   D.addEventListener("close", () => D.remove()); document.body.append(D); D.showModal(); D.focus(); const V = D.querySelector("video"); fotoAdresse(id).then(a => { if (V) V.poster = a; else D.querySelector("img").src = a; }).catch(() => { });
-  if (V) { const s = D.querySelector("[role=status]"); videoAdresse(id, x.m[0], n => { s.textContent = `Video wird geladen … ${n} %`; }).then(a => { s.remove(); V.src = a; }).catch(() => { s.textContent = "Das Video lässt sich gerade nicht laden."; }); }
+  if (V) { const s = D.querySelector("[role=status]"); videoAdresse(id, x.m[0], n => { s.textContent = `Video wird geladen … ${n} %`; }).then(a => { s.remove(); filmPflegen(V); V.src = a; }).catch(() => { s.textContent = "Das Video lässt sich gerade nicht laden."; }); }
 }
 
 /* Foto direkt am Programmpunkt: Kamera antippen, auswählen, etwas dazuschreiben, posten. o = Uhrzeit unseres Programmpunkts, damit das Bild in unserem Plan genau dort steht.
