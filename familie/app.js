@@ -232,6 +232,13 @@ addEventListener("click", e => {
   const s = e.target.closest("summary"), d = s?.parentElement; if (!d || e.defaultPrevented) return;
   e.preventDefault(); if (!d.dataset.klappt) klappen(d, !d.open);
 });
+/* Videos auf dem iPhone: In Apps vom Home-Bildschirm bleibt seit iOS 26 beim ersten Start manchmal das Standbild stehen (WebKit 300990), bis jemand im Video springt. Diesen Sprung macht die App deshalb nach jedem ersten Start selbst, um drei Hundertstel zurück und damit unsichtbar. Kommen danach keine neuen Bilder an, springt sie noch bis zu zweimal ganz an den Anfang. */
+function filmPflegen(v) {
+  let bilder = 0, mal = 0; const zaehlt = !!v.requestVideoFrameCallback, zaehl = () => { bilder++; if (v.isConnected) v.requestVideoFrameCallback(zaehl); }; if (zaehlt) v.requestVideoFrameCallback(zaehl);
+  const stups = () => { mal++; v.removeAttribute("poster"); v.currentTime = mal > 1 ? 0 : Math.max(0, v.currentTime - .03); const da = bilder; if (zaehlt && mal < 3) setTimeout(() => { if (v.isConnected && !v.paused && !v.ended && bilder - da < 3) stups(); }, 1000); };
+  const los = () => { if (v.paused || v.currentTime < .05) return; v.removeEventListener("timeupdate", los); stups(); }; v.addEventListener("timeupdate", los);
+  v.addEventListener("playing", () => setTimeout(() => { if (!mal && v.isConnected && !v.paused && !v.ended) { v.removeEventListener("timeupdate", los); stups(); } }, 1200), { once: true });                  // auch die Zeit steht
+}
 
 function kartenMass() {
   const [l0, l1, b0, b1] = I.karte.rahmen, W = 760, f = W / (l1 - l0), c = 1 / Math.cos(7.85 * Math.PI / 180);
@@ -670,7 +677,7 @@ function grossZeigen(id) {
   D.innerHTML = `${f.m ? `<video controls playsinline aria-label="${h(titel)}"></video>` : `<img alt="${h(titel)}">`}<div class="unter"><p class="titel">${h(titel)}</p>${dazu ? `<p>${h(dazu)}</p>` : ""}${f.m ? '<p class="laden" role="status">Video wird geladen …</p>' : ""}</div><div class="leiste2">${daumenKnopf(id)}<div class="blaettern">${pfeil(i - 1, "zurueck", "Voriges Bild", "‹")}<span>${i + 1} von ${l.length}</span>${pfeil(i + 1, "weiter", "Nächstes Bild", "›")}</div></div><button type="button" class="zu" data-zu aria-label="Schließen">×</button><span class="griff" aria-hidden="true">${(speicher.lies("gewischt") || 0) > 5 || !("ontouchstart" in window) ? "" : "<small>Nach oben oder unten wischen schließt</small>"}</span>`;
   const bild = D.querySelector("img, video"); if (!bilder.has(id)) D.style.removeProperty("--bild");
   fotoAdresse(id).then(a => { bild[f.m ? "poster" : "src"] = a; if (bild.isConnected) D.style.setProperty("--bild", `url("${a}")`); }).catch(() => { if (!f.m) D.querySelector(".titel").textContent = "Dieses Foto lässt sich gerade nicht laden."; });
-  if (f.m) { const s = D.querySelector(".laden"); videoAdresse(id, f.m[0], n => { s.textContent = `Video wird geladen … ${n} %`; }).then(a => { s.remove(); if (bild.isConnected && D.open) { bild.src = a; bild.play().catch(() => { }); } }).catch(() => { s.textContent = "Das Video lässt sich gerade nicht laden."; }); }
+  if (f.m) { const s = D.querySelector(".laden"); videoAdresse(id, f.m[0], n => { s.textContent = `Video wird geladen … ${n} %`; }).then(a => { s.remove(); if (bild.isConnected && D.open) { filmPflegen(bild); bild.src = a; bild.play().catch(() => { }); } }).catch(() => { s.textContent = "Das Video lässt sich gerade nicht laden."; }); }
   [l[i + 1], l[i - 1]].forEach(n => { if (n) fotoAdresse(n.i).catch(() => { }); });          // Nachbarn schon holen, damit Blättern nicht wartet
   if (!D.open) { D.showModal(); speicher.setz("gewischt", (speicher.lies("gewischt") || 0) + 1); } D.focus();                                                // Fokus aufs Fenster: kein Rahmen um den Pfeil, Pfeiltasten gehen weiter
 }
