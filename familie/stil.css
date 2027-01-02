@@ -463,6 +463,8 @@ a.ticket small{font-size:11px;font-weight:700;letter-spacing:.04em;padding:1px 5
 .buehne .tritt .block b{font:800 40px/1 var(--schmal);color:rgba(40,25,5,.72);text-shadow:0 1px 0 rgba(255,255,255,.5)}.buehne .tritt .block small{padding:3px 3px 0;font:700 14px/1.1 var(--schmal);color:rgba(30,20,5,.8)}
 .buehne .s1 .block{height:132px;background:linear-gradient(#ffe27a,#f3b62c 55%,#c98412)}.buehne .s2 .block{height:96px;background:linear-gradient(#eef3f5,#b4c0c7 55%,#8492a0)}.buehne .s3 .block{height:76px;background:linear-gradient(#f0b887,#c47f4b 55%,#945327)}.buehne .s3 .block b{font-size:32px}
 .buehne .s1 .block::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 40%,rgba(255,255,255,.75) 50%,transparent 60%);transform:translateX(-120%);animation:glanz 4.5s ease-in-out infinite}
+.buehne .wie1 .block{height:132px;background:linear-gradient(#ffe27a,#f3b62c 55%,#c98412)}.buehne .wie1 .block b{font-size:40px}.buehne .tritt.wie1 .bildnis{box-shadow:0 0 0 4px #ffd257,0 5px 12px rgba(0,0,0,.4)}.buehne .wie1 .krone{top:-29px;width:50px;margin-left:-25px}
+.buehne .wie2 .block{height:96px;background:linear-gradient(#eef3f5,#b4c0c7 55%,#8492a0)}.buehne .wie2 .block b{font-size:40px}.buehne .tritt.wie2 .bildnis{box-shadow:0 0 0 4px #cdd7dd,0 5px 12px rgba(0,0,0,.4)}
 .buehne .tritt.leer .block{filter:grayscale(1) opacity(.35)}
 .buehne .tritt .wer{position:relative;display:block;width:70px;height:70px;margin-bottom:9px}.buehne .s1 .wer{width:100px;height:100px;margin-bottom:12px}
 .buehne .bildnis{display:flex;align-items:center;justify-content:center;width:100%;height:100%;border-radius:50%;background:#cfdcdb;color:#4a646b;box-shadow:0 0 0 4px #cdd7dd,0 5px 12px rgba(0,0,0,.4)}.buehne .s3 .bildnis{box-shadow:0 0 0 4px #cf8a55,0 5px 12px rgba(0,0,0,.4)}.buehne .s1 .bildnis{box-shadow:0 0 0 5px #ffd257,0 0 0 7px #a8660a,0 0 34px 8px rgba(255,214,102,.65)}
@@ -669,7 +671,13 @@ a.ticket small{font-size:11px;font-weight:700;letter-spacing:.04em;padding:1px 5
 .fieber.knapp .marken{height:28px;margin-top:3px}.fieber.knapp .marken span{width:26px;height:26px;margin-left:-13px}.fieber.knapp .marken span:first-child{margin-left:-16px}.fieber.knapp .marken span:last-child{margin-left:-25px}
 .fieber.knapp .marken i{font-size:15px}.fieber.knapp .marken svg{width:13px;height:13px}.fieber.knapp .marken .da{box-shadow:0 0 0 2px rgba(255,177,59,.25)}
 .zumtreppchen{display:flex;align-items:center;gap:12px;height:48px;padding:0 64px 0 16px;border-top:1px solid rgba(217,169,58,.55);background:rgba(4,26,21,.34);color:#fff3cf;text-decoration:none}
-.zumtreppchen b{flex:1;font:700 19px/1.1 var(--schmal);white-space:nowrap}
+.zumtreppchen .stand{flex:1;min-width:0}.zumtreppchen b{display:block;font:700 18px/1.15 var(--schmal);white-space:nowrap}.zumtreppchen .stand small{display:block;font-size:13.5px;line-height:1.25;color:#bcd8cb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Rangliste: Platz, Tier, Punkte. Die eigene Zeile ist hervorgehoben */
+.rang{list-style:none;margin:14px auto 0;padding:0;max-width:384px}.rang li{display:flex;align-items:center;gap:11px;min-height:50px;padding:5px 12px 5px 6px;border-bottom:1px solid var(--linie)}.rang li:last-child{border-bottom:0}
+.rang b{flex:none;width:28px;text-align:center;font:700 20px/1 var(--schmal);color:var(--tinte2)}.rang .tier{flex:none;width:36px;height:36px}.rang .grau{display:flex;align-items:center;justify-content:center;background:var(--linie);color:var(--tinte2)}.rang .grau svg{width:55%;fill:currentColor}
+.rang span:not(.tier){flex:1;min-width:0;font-weight:600;line-height:1.2}.rang small{display:block;font-size:14px;font-weight:400;color:var(--tinte2)}.rang em{font-style:normal;white-space:nowrap;font-variant-numeric:tabular-nums lining-nums}
+.rang .ich{border-radius:12px;border-bottom-color:transparent;background:var(--flaeche);box-shadow:inset 0 0 0 1.5px #d9a93a}.rang .ich b{color:var(--tinte)}
+#podest-unten details.reihe{max-width:384px;margin:6px auto 0}#podest-unten details.reihe summary b{font-size:18px}#podest-unten .innen .rang{margin-top:0}
 .zumtreppchen .mini{display:flex;align-items:flex-end;gap:2px;align-self:flex-end}.mini i{display:flex;flex-direction:column;align-items:center;width:29px}
 .mini .tier{width:22px;height:22px;margin-bottom:2px;box-shadow:0 0 0 1.5px #cdd7dd}.mini .m1 .tier{width:25px;height:25px;box-shadow:0 0 0 2px #ffd257}.mini .m3 .tier{box-shadow:0 0 0 1.5px #cf8a55}
 .mini .grau{display:flex;align-items:center;justify-content:center;background:#cfdcdb;color:#4a646b}.mini .grau svg{width:60%;height:60%;fill:currentColor}

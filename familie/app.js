@@ -68,10 +68,10 @@ const BUEHNE = (() => {
 })();
 const KRONE = '<svg class="krone" viewBox="0 0 80 60" aria-hidden="true"><defs><linearGradient id="krone-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0a8"/><stop offset=".5" stop-color="#ffc93a"/><stop offset="1" stop-color="#d98a12"/></linearGradient><linearGradient id="krone-schiller"><stop offset="0" stop-color="#ff5fa8" stop-opacity="0"/><stop offset=".2" stop-color="#ff5fa8"/><stop offset=".4" stop-color="#ffe45c"/><stop offset=".6" stop-color="#4fe0c8"/><stop offset=".8" stop-color="#7a7bff"/><stop offset="1" stop-color="#7a7bff" stop-opacity="0"/></linearGradient><linearGradient id="krone-blitz"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><clipPath id="krone-form"><path d="M9 50L3 17l17 13L40 4l20 26 17-13-6 33zM8 47h64v9H8z"/></clipPath></defs><path d="M9 50L3 17l17 13L40 4l20 26 17-13-6 33z" fill="url(#krone-gold)" stroke="#a8660a" stroke-width="2" stroke-linejoin="round"/><path d="M8 47h64v9H8z" fill="url(#krone-gold)" stroke="#a8660a" stroke-width="2" stroke-linejoin="round"/><g clip-path="url(#krone-form)"><rect class="schiller" x="-90" y="0" width="120" height="60" fill="url(#krone-schiller)"/><rect class="blitz" x="-34" y="-10" width="26" height="80" fill="url(#krone-blitz)"/></g><circle cx="40" cy="5" r="4.500" fill="#ff4f5e"/><circle cx="4" cy="17" r="3.800" fill="#35c7b5"/><circle cx="76" cy="17" r="3.800" fill="#35c7b5"/><path d="M40 27l7 9-7 9-7-9z" fill="#ff4f5e"/><circle cx="22" cy="39" r="3.500" fill="#35c7b5"/><circle cx="58" cy="39" r="3.500" fill="#35c7b5"/>' + [[40, 4, 9], [76, 16, 7], [5, 17, 6], [44, 33, 6]].map(([x, y, r], n) => `<g transform="translate(${x} ${y})"><path class="glitzer t${n}" d="M0-${r}Q${r * .14} ${-r * .14} ${r} 0 ${r * .14} ${r * .14} 0 ${r} ${-r * .14} ${r * .14}-${r} 0 ${-r * .14} ${-r * .14} 0-${r}z" fill="#fff"/></g>`).join("") + '</svg>';
 const LORBEER = `<svg class="lorbeer" viewBox="0 0 150 130" aria-hidden="true">${[0, 1].map(s => `<g${s ? ' transform="translate(150 0) scale(-1 1)"' : ""}>${[[62, 120, -78], [43, 113, -55], [27, 100, -36], [16, 83, -18], [11, 64, 0], [13, 45, 16], [21, 28, 32]].map(([x, y, w]) => `<g transform="translate(${x} ${y}) rotate(${w})"><path d="M0 0C-9-6-10-15-5-22 1-16 3-8 0 0z" fill="#ffd257"/><path d="M0 0C7-4 12-11 11-19 4-16 0-9 0 0z" fill="#e3a124"/></g>`).join("")}</g>`).join("")}</svg>`;
-/* Das Treppchen, in beiden Apps gleich. auf: höchstens drei Leute, der Erste zuerst; mein: eigene Stufe oder -1 */
+/* Das Treppchen, in beiden Apps gleich. Bei Gleichstand stehen alle gleich hoch, mit derselben Zahl und Krone (Klasse wie1, wie2). auf: höchstens drei Leute, der Erste zuerst; mein: eigene Stufe oder -1 */
 function treppchen(auf, mein, ansage) {
-  const tier = x => TIERE[x?.a]?.[0], rang = auf.map((x, n) => tier(x) ? `Stufe ${n + 1}: ${tier(x)}` : "").filter(Boolean).join(", ");
-  const tritt = n => { const x = auf[n]; return `<div class="tritt s${n + 1}${x ? "" : " leer"}${mein === n ? " ich" : ""}">${x ? `<span class="wer">${n === 0 ? LORBEER : ""}<span class="bildnis">${tierBild(x.a) || PERSON}</span>${n === 0 ? KRONE : ""}${mein === n ? '<i class="du">Du</i>' : ""}</span>` : ""}<div class="block"><b>${n + 1}</b><small>${h(tier(x) || "").replace("Meeresschild", "Meeres&shy;schild")}</small></div></div>`; };
+  const tier = x => TIERE[x?.a]?.[0], rang = auf.map((x, n) => tier(x) ? `Platz ${x.platz || n + 1}: ${tier(x)}` : "").filter(Boolean).join(", ");
+  const tritt = n => { const x = auf[n], rang = x?.platz || n + 1, geteilt = n && rang < n + 1 ? ` wie${rang}` : ""; return `<div class="tritt s${n + 1}${geteilt}${x ? "" : " leer"}${mein === n ? " ich" : ""}">${x ? `<span class="wer">${n === 0 ? LORBEER : ""}<span class="bildnis">${tierBild(x.a) || PERSON}</span>${rang === 1 ? KRONE : ""}${mein === n ? '<i class="du">Du</i>' : ""}</span>` : ""}<div class="block"><b>${rang}</b><small>${h(tier(x) || "").replace("Meeresschild", "Meeres&shy;schild")}</small></div></div>`; };
   return `<div class="buehne" role="img" aria-label="${h(ansage)}${rang ? `. ${rang}` : ""}">${BUEHNE.hinten}<i class="strahlen"></i>${BUEHNE.vorn}${[1, 2, 3, 4, 5, 6, 7].map(n => `<i class="funke f${n}"></i>`).join("")}<div class="banner"><i class="glanz"></i><span>King of Travel</span></div><div class="podest">${tritt(1)}${tritt(0)}${tritt(2)}</div></div>`;
 }
 
@@ -138,11 +138,12 @@ document.addEventListener("touchmove", e => {
 document.addEventListener("touchstart", () => { }, { passive: true });                  // sonst zeigt das iPhone gedrückte Zeilen nicht an
 /* ---------- Reisefieber ----------
    Jeder Reisetag, an dem jemand die Familien-App öffnet, bringt den Balken weiter, egal ob die Tage aufeinander folgen. Gezählt wird nach der Uhr zu Hause.
-   Der Rettungsring schenkt einmal einen verpassten Tag. Punkte fürs Treppchen: 70 für die Tage, 30 für die Daumen, jeweils anteilig, dazu 1 Punkt je Daumen. Mehr je Daumen wäre unfair: Bei vielen Fotos zählten die Tage dann kaum noch.
-   Wer weniger als halb so viele Tage da war wie der Fleißigste, kommt höchstens auf Platz 2. Mehrere Geräte mit demselben Vornamen sind eine Person. */
+   Der Rettungsring schenkt einmal einen verpassten Tag. Punkte fürs Treppchen: 10 je Reisetag, 1 je Daumen. Feste Punkte statt Anteile (bis 02.01.2027): Anteile fielen jede Nacht und mit jedem neuen Foto, obwohl niemand etwas falsch gemacht hatte.
+   Wer gleich viele Punkte hat, teilt sich den Platz. Mehrere Geräte mit demselben Vornamen sind eine Person. Reisende stehen außer Konkurrenz, auch in ihrer eigenen Ansicht. */
 const heimDatum = () => new URLSearchParams(location.search).get("zeit")?.slice(0, 10) || new Intl.DateTimeFormat("sv-SE", { timeZone: I.meta.zone_vor }).format(new Date());
 const reistMit = n => I.fieber.reisende.includes(n.trim().toLowerCase().split(/\s+/)[0]);
-function fieberListe(alle, fotos, heute = heimDatum(), dabei = "") {          // dabei: zählt mit, obwohl er mitreist, nur für die eigene Ansicht
+const TAGPUNKTE = 10;
+function fieberListe(alle, fotos, heute = heimDatum()) {
   const erster = I.tage[0].d, letzter = I.tage.at(-1).d, bisher = I.tage.filter(t => t.d <= heute).map(t => t.d), da = new Set(fotos), leute = {};
   for (const e of Object.values(alle || {})) {
     const g = e?.[2]; if (typeof g?.n !== "string" || !Array.isArray(g.d)) continue; const k = g.n.trim().toLowerCase(), x = leute[k] ||= { k, n: g.n, z: 0, tage: new Set(), h: new Set(), geraete: new Set(), push: false };
@@ -150,10 +151,9 @@ function fieberListe(alle, fotos, heute = heimDatum(), dabei = "") {          //
   }
   const l = Object.values(leute).map(x => {
     const d = bisher.filter(t => x.tage.has(t)), fehlt = bisher.filter(t => t < heute && !x.tage.has(t)).length, ring = d.length > 0 && fehlt > 0, f = d.length + (ring ? 1 : 0);
-    return { ...x, d, ring, f, p: bisher.length && f ? Math.round(70 * f / bisher.length + (fotos.length ? 30 * x.h.size / fotos.length : 0)) + x.h.size : 0, reist: x.k !== dabei && reistMit(x.k), platz: 0 };
+    return { ...x, d, ring, f, p: f ? TAGPUNKTE * f + x.h.size : 0, reist: reistMit(x.k), platz: 0 };
   });
-  const wer = l.filter(x => !x.reist && x.p > 0).sort((a, b) => b.p - a.p || b.f - a.f), meist = Math.max(0, ...wer.map(x => x.f)), i = wer.findIndex(x => x.f * 2 >= meist);
-  if (i > 0) wer.unshift(...wer.splice(i, 1)); wer.forEach((x, n) => { x.platz = n && x.p === wer[n - 1].p && x.f === wer[n - 1].f ? wer[n - 1].platz : n + 1; });
+  const wer = l.filter(x => !x.reist && x.p > 0).sort((a, b) => b.p - a.p || b.f - a.f); wer.forEach((x, n) => { x.platz = n && x.p === wer[n - 1].p ? wer[n - 1].platz : n + 1; });
   return l.sort((a, b) => (a.platz || 99) - (b.platz || 99) || b.z - a.z);
 }
 const abzeichenVon = f => I.fieber.abzeichen.filter(([n]) => n <= f).at(-1);
@@ -438,23 +438,30 @@ function tierWaehlen(alle) {
   if (mein) return mein; if (TIERE[gast.a] && !weg.has(gast.a)) return gast.a;
   const namen = Object.keys(TIERE), frei = namen.filter(t => !weg.has(t)), topf = frei.length ? frei : namen; return topf[Math.floor(Math.random() * topf.length)];
 }
-/* Stand der Runde fürs Treppchen: ohne Namen gemerkt, nur mit Tier, der eigene Eintrag ist gekennzeichnet */
-let rundeZuletzt = 0;
+/* Stand der Runde fürs Treppchen: ohne Namen gemerkt, nur mit Tier, der eigene Eintrag ist gekennzeichnet. Nur wer selbst mitreist, sieht auch die Namen, wie in unserer App */
+let rundeZuletzt = 0, rundeZeit = 0;
 function rundeMerken(alle) {
-  rundeZuletzt = Date.now(); const ich = gast.n.trim().toLowerCase(), neu = Object.entries(alle).map(([i, e]) => { const g = e?.[2] || {}; return [g.n?.trim().toLowerCase() === ich ? "ich" : reistMit(g.n || "") ? "reist" : g.n?.trim().toLowerCase(), g.d, g.h || [], g.a]; }).filter(([n]) => n !== "reist");
-  const nr = {}; const stumm = neu.map(([n, d, l, a]) => [n === "ich" ? n : nr[n] ||= "p" + (Object.keys(nr).length + 1), d, l, a]);
-  if (JSON.stringify(stumm) !== JSON.stringify(speicher.lies("runde"))) { speicher.setz("runde", stumm); if (I && !$("dialog[open]") && $(".fieber, .podest")) neuZeichnen(); }
+  rundeZuletzt = rundeZeit = Date.now(); const k = n => String(n || "").trim().toLowerCase(), ich = k(gast.n), offen = reistMit(ich), nr = {};
+  const stumm = Object.values(alle).map(e => e?.[2] || {}).filter(g => k(g.n) && (k(g.n) === ich || !reistMit(g.n))).map(g => [k(g.n) === ich ? "ich" : offen ? g.n.trim() : nr[k(g.n)] ||= "p" + (Object.keys(nr).length + 1), g.d, g.h || [], g.a]);
+  if (JSON.stringify(stumm) !== JSON.stringify(speicher.lies("runde"))) speicher.setz("runde", stumm); rundeZeigen();
 }
-async function rundeHolen() {
-  const A = I.gaeste; if (!A || !gast || Date.now() - rundeZuletzt < 300000) return; rundeZuletzt = Date.now();
+async function rundeHolen() {                                                          // höchstens einmal je Minute, solange die App offen ist
+  const A = I.gaeste; if (!A || !gast || Date.now() - rundeZuletzt < 55000) return; rundeZuletzt = Date.now();
   try { const r = await holen(A.ort, { Accept: "application/vnd.github+json", Authorization: "Bearer " + A.marke }); if (r.ok) rundeMerken(await auspacken(A, atob((await r.json()).content.replace(/\s/g, "")))); } catch { /* der letzte Stand bleibt */ }
 }
-/* Eigener Stand, Rest nur als Plätze. Der heutige Besuch zählt sofort, auch ohne Netz */
+/* Nur austauschen, was sich geändert hat: Flamme und Bühne laufen dabei weiter */
+function rundeZeigen() {
+  if (!I) return; const f = ohneFehler(fieberStand, null), Z = $(".zumtreppchen"), K = $(".fieber.knapp"); if (!f) return;
+  const neu = (E, html) => { if (!E) return; const t = document.createElement("template"); t.innerHTML = html; if (E.innerHTML !== t.innerHTML) { const auf = !!E.querySelector("details[open]"); E.innerHTML = html; const d = E.querySelector("details"); if (d) d.open = auf; } };
+  if (K && !Z && ohneFehler(() => zumTreppchen(f)) && !$("dialog[open]")) return neuZeichnen(); neu(Z, ohneFehler(() => zumTreppchen(f)));
+  if ($("#podest-oben")) { const [oben, unten] = ohneFehler(() => podest(f), ["", ""]); neu($("#podest-oben"), oben); neu($("#podest-unten"), unten); }
+}
+/* Eigener Stand, Rest nur als Plätze. Der heutige Besuch zählt sofort, auch ohne Netz. Wer mitreist, hat eine Flamme, aber keinen Platz */
 function fieberStand() {
-  if (!gast || !I.fieber) return null; const heute = heimDatum(), ich = gast.n.trim().toLowerCase(), reist = reistMit(ich), alle = {};
+  if (!gast || !I.fieber) return null; const heute = heimDatum(), ich = gast.n.trim().toLowerCase(), alle = {};
   (speicher.lies("runde") || []).forEach(([n, d, l, a], i) => { if (n !== "reist") alle[i] = [1, 0, { n: n === "ich" ? ich : n, d, h: l, a }]; }); alle.selbst = [1, 0, { n: ich, d: [...(gast.d || []), heute], h: gast.h || [], a: gast.a }];
-  const l = fieberListe(alle, T.fotos.map(f => f.i), heute, ich), x = l.find(x => x.k === ich), bisher = I.tage.filter(t => t.d <= heute).length, vorher = x.d.filter(d => d < heute).at(-1);
-  return { ...x, reist, bisher, luecke: vorher && x.d.includes(heute) ? Math.round((zeitMs(heute) - zeitMs(vorher)) / TAGMS) - 1 : 0, runde: l.filter(y => y.platz).sort((a, b) => a.platz - b.platz || (b.k === ich) - (a.k === ich)) };      // bei Gleichstand steht man selbst vorn
+  const l = fieberListe(alle, T.fotos.map(f => f.i), heute), x = l.find(x => x.k === ich), bisher = I.tage.filter(t => t.d <= heute).length, vorher = x.d.filter(d => d < heute).at(-1);
+  return { ...x, bisher, luecke: vorher && x.d.includes(heute) ? Math.round((zeitMs(heute) - zeitMs(vorher)) / TAGMS) - 1 : 0, runde: l.filter(y => y.platz).sort((a, b) => a.platz - b.platz || (b.k === ich) - (a.k === ich)) };      // bei Gleichstand steht man selbst vorn
 }
 async function gastMelden() {
   const A = I.gaeste, heute = heimDatum(); if (!A || !gast || meldet) return;
@@ -593,7 +600,7 @@ const daumenKlein = id => !I.gaeste || !gast ? "" : `<button type="button" class
 let daumenWarten = 0;
 function daumenKlick(b) {
   const id = b.dataset.daumen, an = !gast.h?.includes(id); gast.h = an ? [...(gast.h || []), id] : gast.h.filter(x => x !== id); delete gast.m; speicher.setz("gast", gast);
-  document.querySelectorAll(`[data-daumen="${CSS.escape(id)}"]`).forEach(x => { x.setAttribute("aria-pressed", an); const t = x.querySelector("span"); if (t) t.textContent = an ? "Gefällt dir" : "Gefällt mir"; }); clearTimeout(daumenWarten); daumenWarten = setTimeout(gastMelden, 1200);
+  document.querySelectorAll(`[data-daumen="${CSS.escape(id)}"]`).forEach(x => { x.setAttribute("aria-pressed", an); const t = x.querySelector("span"); if (t) t.textContent = an ? "Gefällt dir" : "Gefällt mir"; }); ohneFehler(rundeZeigen); clearTimeout(daumenWarten); daumenWarten = setTimeout(gastMelden, 1200);
 }
 /* Ein Foto groß: Beschriftung darunter, weiter mit Pfeil, Wischen oder Tastatur.
    Nach oben oder unten wegschieben schließt: Das Bild folgt dem Finger und wird kleiner, dahinter kommt die Seite zum Vorschein. Weit genug oder schnell genug gezogen geht es zu, sonst federt es zurück. So muss niemand das Kreuz oben in der Ecke erreichen */
@@ -754,10 +761,23 @@ function fieberZeile(f) {
   if (!n) return "Alle Tage dabei. Du bist unschlagbar!"; if (f.bisher > 1 && a?.[0] === f.f) return `Neues Abzeichen: ${a[2]}. Stark!`;
   return jedenTag(rest === 1 ? ["Morgen knackt ein Schloss. Nicht verpassen!", "Einmal schlafen, dann knackt das Schloss!", "Morgen lüftet sich ein Geheimnis!"] : ["Täglich reinschauen, Schlösser knacken!", `Noch ${rest} Tage, dann knackt ein Schloss!`, `In ${rest} Tagen lüftet sich ein Geheimnis!`]);
 }
+const wieHeisst = x => /^p\d+$/.test(x.n) ? TIERE[x.a]?.[0] || "Jemand" : x.n;                   // Namen gibt es nur für Reisende und erst nach dem ersten Nachsehen
+const punkteText = n => `${n} ${n === 1 ? "Punkt" : "Punkte"}`;
+/* Abstand in einem Satz: nach vorn, zum Nächsten oder gleichauf */
+function abstand(R, i) {
+  const ich = R[i], gleich = R.filter(x => x.platz === ich.platz).length - 1, vor = R.filter(x => x.p > ich.p).at(-1), nach = R.find(x => x.p < ich.p);
+  return vor ? `Noch ${punkteText(vor.p - ich.p)} bis Platz ${vor.platz}` : gleich ? `Gleichauf mit ${gleich === 1 ? "einem Tier" : `${gleich} Tieren`}` : nach ? `${punkteText(ich.p - nach.p)} Vorsprung` : "Ganz allein an der Spitze";
+}
+/* Zeile auf der Startseite: kleines Treppchen, daneben der eigene Platz. Wer mitreist, sieht dort, wer vorn liegt */
+function zumTreppchen(f) {
+  const R = f.runde, i = f.reist ? -1 : R.findIndex(x => x.k === f.k), klein = n => R[n] ? `<i class="m${Math.min(n + 1, R[n].platz)}">${R[n].platz > 1 ? "" : KRONE}${tierBild(R[n].a) || `<span class="tier grau">${PERSON}</span>`}<u></u></i>` : ""; if (R.length < (f.reist ? 1 : 2)) return "";
+  const vorn = R.filter(x => x.platz === 1), [titel, text] = f.reist ? ["Siegertreppchen", `Vorn: ${wieHeisst(vorn[0])}${vorn.length === 2 ? ` und ${wieHeisst(vorn[1])}` : vorn.length > 2 ? ` und ${vorn.length - 1} weitere` : ""}`] : [`Platz ${R[i].platz} · ${punkteText(R[i].p)}`, abstand(R, i)];
+  return `<span class="mini" aria-hidden="true">${klein(1)}${klein(0)}${klein(2)}</span><span class="stand"><b>${h(titel)}</b><small>${h(text)}</small></span>`;
+}
 /* Die ganze Karte führt zur Reisefieber-Seite, dort kommt gleich nach der Flamme das Treppchen. Der Pfeil sitzt auf der Kante, weil er für beides gilt */
 function fieberKarte() {
-  const f = fieberStand(); if (!f) return ""; const R = f.runde, klein = n => R[n] ? `<i class="m${n + 1}">${n ? "" : KRONE}${tierBild(R[n].a) || `<span class="tier grau">${PERSON}</span>`}<u></u></i>` : "";
-  return `<a class="fieber knapp" href="#/fieber"><span class="hin"><span class="oben"><b>Dein Reisefieber</b><small>${f.bisher ? `${f.f} von ${I.tage.length} Tagen` : ""}</small></span><small class="zeile">${h(fieberZeile(f))}</small>${flammenBalken(f.f, "", 1.15)}</span>${R.length > 1 ? `<span class="zumtreppchen"><span class="mini" aria-hidden="true">${klein(1)}${klein(0)}${klein(2)}</span><b>Siegertreppchen</b></span>` : ""}<span class="weiter" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M7 3.500l6.500 6.500L7 16.500"/></svg></span></a>`;
+  const f = fieberStand(); if (!f) return ""; const Z = ohneFehler(() => zumTreppchen(f));
+  return `<a class="fieber knapp" href="#/fieber"><span class="hin"><span class="oben"><b>Dein Reisefieber</b><small>${f.bisher ? `${f.f} von ${I.tage.length} Tagen` : ""}</small></span><small class="zeile">${h(fieberZeile(f))}</small>${flammenBalken(f.f, "", 1.15)}</span>${Z ? `<span class="zumtreppchen">${Z}</span>` : ""}<span class="weiter" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M7 3.500l6.500 6.500L7 16.500"/></svg></span></a>`;
 }
 /* Ein neues Abzeichen bekommt einen Auftritt: Das Schloss wackelt und springt auf, das Abzeichen ploppt groß heraus, Konfetti, dann fliegt es an seinen Platz in der Leiste.
    Je Abzeichen nur einmal. Antippen kürzt ab. Liegt neben dem body, damit ein Neuzeichnen der Seite nicht stört */
@@ -792,18 +812,21 @@ async function feiern() {
   } catch { /* dann eben ohne Auftritt */ }
   O.style.visibility = "hidden"; R.classList.remove("feiert"); feiert = false; ($(".marken .neu") || [...document.querySelectorAll(".marken .da")].at(-1))?.animate({ transform: ["scale(1)", "scale(1.5)", "scale(1)"] }, { duration: 420, easing: "ease-out" }); setTimeout(() => E.remove(), 4000);
 }
+/* [Bühne, darunter: Satz und Rangliste]. Die Liste zeigt die Nachbarn: wer vor einem steht und wer dahinter, aufgeklappt alle */
 function podest(f) {
-  const R = f.runde; if (R.length < 2) return '<p class="leise">Sobald noch jemand mitliest, geht hier das Rennen los.</p>';
-  const mein = R.findIndex(x => x.k === f.k), tier = x => TIERE[x?.a]?.[0], platz = f.platz, buehne = treppchen(R.slice(0, 3), mein, `Du stehst auf Platz ${platz} von ${R.length}`);
-  const vor = mein > 0 ? R[mein - 1] : null, fehlt = vor ? Math.max(1, vor.p - f.p + 1) : 0, gleich = R.filter(x => x.platz === platz && x.k !== f.k), mit = gleich.length < 3 && gleich.every(tier) ? gleich.map(tier).join(" und ") : gleich.length === 1 ? "jemand anderem" : `${gleich.length} anderen`;
-  return `${buehne}<p class="mitte-text"><b>${jedenTag(platz === 1 ? gleich.length ? ["Du teilst dir die Krone!", "Kopf an Kopf um die Krone!"] : ["Die Krone gehört dir!", "Der Dschungel verneigt sich!", "Schöne Aussicht da oben, oder?"] : platz <= 3 ? [`Platz ${platz}: Die Krone wackelt schon!`, `Platz ${platz}: Fast ganz oben!`, `Platz ${platz}: Der Thron ist in Sicht!`] : [`Platz ${platz} von ${R.length}: Da geht noch was!`, `Platz ${platz} von ${R.length}: Leise anschleichen!`, `Platz ${platz} von ${R.length}: Anlauf nehmen!`])}</b><span class="leise">${f.p} Punkte${gleich.length ? `, gleichauf mit ${mit}` : ""}${!vor ? ". Weiter so!" : vor.p <= f.p ? ". Für Platz 1 fehlen dir noch Reisetage." : `, noch ${fehlt} bis Platz ${vor.platz}${tier(R.find(x => x.platz === vor.platz)) ? ` (${tier(R.find(x => x.platz === vor.platz))})` : ""}`}</span></p>${f.reist ? '<p class="leise klein mitte-text">Dich siehst nur du hier: Weil du selbst mitreist, zählst du bei den anderen nicht mit.</p>' : ""}`;
+  const R = f.runde, i = f.reist ? -1 : R.findIndex(x => x.k === f.k), ich = R[i]; if (R.length < (f.reist ? 1 : 2)) return ["", `<p class="leise">${f.bisher ? "Sobald noch jemand mitliest, geht hier das Rennen los." : "Ab dem 1. Januar geht hier das Rennen los."}</p>`];
+  const tier = x => TIERE[x.a]?.[0] || "Noch ohne Tier", zeile = (x, n) => `<li${n === i ? ' class="ich" aria-current="true"' : ""}><b>${x.platz}</b>${tierBild(x.a) || `<span class="tier grau">${PERSON}</span>`}<span>${n === i ? `Du<small>${h(tier(x))}</small>` : f.reist ? `${h(wieHeisst(x))}<small>${h(tier(x))}</small>` : h(tier(x))}</span><em>${punkteText(x.p)}</em></li>`, liste = R.map(zeile), ab = Math.max(0, Math.min(i - 1, R.length - 3));
+  const vorn = R.filter(x => x.platz === 1), platz = ich?.platz, n = R.length, satz = f.reist ? vorn.length === 1 ? `Die Krone trägt ${wieHeisst(vorn[0])}` : `Die Krone teilen sich ${vorn.length < 4 ? `${vorn.slice(0, -1).map(wieHeisst).join(", ")} und ${wieHeisst(vorn.at(-1))}` : `${vorn.length} Leute`}`
+    : jedenTag(platz === 1 ? vorn.length > 1 ? ["Du teilst dir die Krone!", "Kopf an Kopf um die Krone!"] : ["Die Krone gehört dir!", "Der Dschungel verneigt sich!", "Schöne Aussicht da oben, oder?"] : platz <= 3 ? [`Platz ${platz}: Die Krone wackelt schon!`, `Platz ${platz}: Fast ganz oben!`, `Platz ${platz}: Der Thron ist in Sicht!`] : [`Platz ${platz} von ${n}: Da geht noch was!`, `Platz ${platz} von ${n}: Leise anschleichen!`, `Platz ${platz} von ${n}: Anlauf nehmen!`]);
+  return [treppchen(R.slice(0, 3), i, f.reist ? "Treppchen der Daheimgebliebenen" : `Du stehst auf Platz ${platz} von ${n}`), `<p class="mitte-text"><b>${h(satz)}</b><span class="leise">${f.reist ? "Ihr beide reist außer Konkurrenz mit." : `${abstand(R, i)}.`}</span></p>
+    <ol class="rang">${liste.slice(ab, ab + 3).join("")}</ol>${n > 3 ? `<details class="reihe"><summary><span class="mitte"><b>Alle ${n} Plätze</b></span></summary><div class="innen"><ol class="rang">${liste.join("")}</ol></div></details>` : ""}${rundeZeit ? `<p class="leise klein mitte-text">Aktualisiert sich jede Minute, zuletzt um ${new Date(rundeZeit).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr</p>` : ""}`];
 }
 function seiteFieber() {
   const f = ohneFehler(fieberStand, null); if (!f) return seiteTag(); const [titel, text, ring] = fieberText(f), foto = T.fotos.length;
   return `${kopf("Dein Reisefieber", f.bisher ? `An ${f.f} von ${I.tage.length} Reisetagen dabei` : "Ab dem 1. Januar zählt jeder Tag.", ["Heute", "#/heute"])}<main class="breite"><p class="vorweg">An jedem Reisetag, an dem du hier reinschaust, wächst deine Flamme und du sammelst Abzeichen. Alle, die mitlesen, haben ihre eigene Flamme.</p><div class="fieber still">${flammenBalken(f.f, " hoch", 1.3)}<span class="unten"><b>${mitBild(titel)}</b><small>${mitBild(text)}</small>${ring ? `<small>${mitBild(ring)}</small>` : ""}</span></div>
-    <h2>Siegertreppchen</h2>${podest(f)}
+    <h2>Siegertreppchen</h2>${ohneFehler(() => { const [oben, unten] = podest(f); return `<div id="podest-oben">${oben}</div><div id="podest-unten">${unten}</div>`; })}
     <h2>Deine Abzeichen</h2><ul class="orden-liste">${I.fieber.abzeichen.map(([n, bild, name]) => `<li class="${f.f >= n ? "da" : "zu"}"><i>${f.f >= n ? bild : SCHLOSS}</i><b>${f.f >= n ? h(name) : "Geheim"}</b><small>${n === 1 ? "1 Tag dabei" : f.f >= n ? `${n} Tage dabei` : `ab ${n} Tagen`}</small></li>`).join("")}</ul>
-    <details class="reihe" style="margin-top:22px"><summary><span class="mitte"><b>So wird gezählt</b><small>Tage, Daumen und der Rettungsring</small></span></summary><div class="innen"><p>Jeder Reisetag, an dem du die App öffnest, bringt die Flamme weiter. Die Tage müssen nicht aufeinander folgen.</p><p>Der Rettungsring 🛟 schenkt dir einmal einen verpassten Tag.</p><p>Fürs Treppchen gibt es bis zu 70 Punkte für deine Tage und bis zu 30 dafür, wie viele unserer Fotos einen Daumen von dir haben. Jeder Daumen bringt dazu 1 Punkt extra. Bisher hast du ${f.h.size} von ${foto} ${foto === 1 ? "Foto" : "Fotos"} einen Daumen gegeben. Für Platz 1 musst du mindestens halb so oft da gewesen sein wie der Fleißigste.</p><p class="leise">Die anderen sehen nur dein Reisetier, nicht deinen Namen.</p></div></details></main>`;
+    <details class="reihe" style="margin-top:22px"><summary><span class="mitte"><b>So wird gezählt</b><small>Tage, Daumen und der Rettungsring</small></span></summary><div class="innen"><p>Jeder Reisetag, an dem du die App öffnest, bringt die Flamme weiter. Die Tage müssen nicht aufeinander folgen.</p><p>Der Rettungsring 🛟 schenkt dir einmal einen verpassten Tag.</p><p>Fürs Treppchen bringt jeder dieser Tage ${TAGPUNKTE} Punkte und jeder Daumen für eins unserer Fotos 1 Punkt. Bisher hast du ${f.h.size} von ${foto} ${foto === 1 ? "Foto" : "Fotos"} einen Daumen gegeben. Punkte verfallen nicht, auch nicht über Nacht. Wer gleich viele hat, teilt sich den Platz.</p><p class="leise">Die anderen sehen nur dein Reisetier, nicht deinen Namen.${f.reist ? " Ihr beide steht nicht auf dem Treppchen und seht hier auch die Namen." : ""}</p></div></details></main>`;
 }
 /* Noch nicht angesehene Fotos, die neuesten drei */
 const neueFotos = () => { const l = ungesehen(); return l.length ? `<h2 class="mit-alle">${l.length === 1 ? "Neu angekommen" : `${medien(l)} neu`}${l.length > 3 ? '<a href="#/fotos">Alle ansehen</a>' : ""}</h2>${fotoRaster(l.slice(-3).reverse())}` : ""; };
@@ -913,6 +936,7 @@ function los(inhalt) {
   navigator.serviceWorker?.addEventListener("message", e => { if (!e.data?.ziel) return; if ($("dialog[open]")) $("dialog[open]").close(); location.hash = e.data.ziel; tagebuchHolen(); });
   const nachsehen = () => { if (document.hidden) return; if (datum(jetzt()) + heimDatum() !== gezeichnet && !$("dialog[open]") && !$("#name")) neuZeichnen(); tagebuchHolen(); gastMelden(); };
   document.addEventListener("visibilitychange", nachsehen); addEventListener("online", nachsehen); setInterval(nachsehen, 150000);
+  setInterval(() => { if (!document.hidden) rundeHolen(); }, 60000);
   setInterval(() => { const z = $("#thaizeit"); if (z && !document.hidden) z.textContent = thaiJetzt() + " Uhr"; ohneFehler(mitDerUhr); }, 15000); document.addEventListener("visibilitychange", () => ohneFehler(mitDerUhr));
 }
 starten();
